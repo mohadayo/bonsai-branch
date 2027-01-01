@@ -111,13 +111,15 @@ describe('「いま」「見本」の見出しに札と葉がかからない', (
       for (const stage of stages) {
         const frame = frameOf(stage.initial, stage.goal);
         const m = fitMetrics(frame, board, sample);
-        for (const [where, at] of [
-          ['いま', m],
-          ['見本', centeredIn(m, frame, sample)],
+        const s = centeredIn(m, frame, sample);
+        for (const [where, at, state] of [
+          ['いま（始め）', m, stage.initial],
+          ['いま（完成）', m, stage.goal],
+          ['見本', s, stage.goal],
         ] as const) {
           const h = headingRect(at, headingSide(stage.goal, at));
-          const pos = placeCommits(stage.goal, at);
-          for (const tip of tipsOf(stage.goal)) {
+          const pos = placeCommits(state, at);
+          for (const tip of tipsOf(state)) {
             const p = pos[tip.commit]!;
             const w = tagWidth(tip.branch);
             const tag = {
