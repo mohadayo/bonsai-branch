@@ -171,6 +171,8 @@ export const GLAZES: Readonly<Record<string, Glaze>> = {
   ame: { body: '#8d6a34', shade: '#6f5226', rim: '#aa8650' },
   shinsha: { body: '#8c3f4d', shade: '#6f303c', rim: '#a85f6b' },
   hakuji: { body: '#dfe3dd', shade: '#bcc4bd', rim: '#f2f4f0' },
+  /** まだ植えていない鉢。釉薬を掛ける前の色 */
+  suyaki: { body: '#b3a795', shade: '#978b79', rim: '#c5baa9' },
 };
 
 export function Pot({

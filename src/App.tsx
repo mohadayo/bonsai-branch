@@ -147,7 +147,6 @@ export default function App(): ReactElement {
       {view === 'home' ? (
         <Home
           cleared={cleared}
-          stageIndex={stageIndex}
           maxUnlocked={maxUnlocked}
           onOpen={openStage}
         />

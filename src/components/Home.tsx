@@ -1,5 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import { Bonsai } from './Bonsai';
+import { Shelf } from './Shelf';
 import { BLOSSOM_SPOTS } from './art';
 import { useSize } from './useSize';
 import { heroState } from '../heroState';
@@ -14,12 +15,10 @@ const HERO_SPOTS = HERO_TIPS.length * BLOSSOM_SPOTS.length;
 
 export function Home({
   cleared,
-  stageIndex,
   maxUnlocked,
   onOpen,
 }: {
   cleared: ReadonlySet<string>;
-  stageIndex: number;
   maxUnlocked: number;
   onOpen: (index: number) => void;
 }): ReactElement {
@@ -53,10 +52,13 @@ export function Home({
         </div>
         {/* 盆栽展では、木の手前に札が置かれる */}
         <div className="plate">
-          <p className="plate-name">盆栽を育てる気分で、git に慣れる</p>
+          <p className="plate-name">
+            <span>盆栽を育てる気分で、</span>
+            <span>git に慣れる</span>
+          </p>
           <p className="plate-desc">
-            PR を取り込む、こじれたブランチを整える、間違いを巻き戻す。
-            現場でよくある git のシーンを、コマンドを打たずに手で覚える 20 問。
+            {'PR を取り込む、こじれたブランチを整える、間違いを巻き戻す。' +
+              '現場でよくある git のシーンを、コマンドを打たずに手で覚える 20 問。'}
           </p>
           <p className="plate-ops">{OPS.map((o) => o.mode).join('、')}</p>
           <div className="home-cta">
@@ -71,14 +73,10 @@ export function Home({
                   ? `続きから（${maxUnlocked + 1} 問目）`
                   : 'はじめる'}
             </button>
-            {stageIndex !== maxUnlocked && !allCleared && (
-              <button type="button" className="btn quiet" onClick={() => onOpen(stageIndex)}>
-                {stageIndex + 1} 問目を開く
-              </button>
-            )}
           </div>
         </div>
       </div>
+      <Shelf cleared={cleared} maxUnlocked={maxUnlocked} onOpen={onOpen} />
     </main>
   );
 }

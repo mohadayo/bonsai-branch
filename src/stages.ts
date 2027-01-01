@@ -79,12 +79,13 @@ const s02: Stage = {
   chapter: 'PR を取り込む',
   title: '2 本の PR を順番に取り込む',
   description:
-    '上司：「feat/cart と fix/header、どっちも approve 済みだから 2 本まとめて develop に取り込んで」',
+    '上司：「feat/cart と fix/header、どっちも approve 済みだから develop に取り込んで。それぞれ取り込んだ記録を残してね」',
   lesson:
     '独立した PR の取り込み順は結果に影響しません。マージコミットが 2 つできて develop の歴史が枝分かれを保ったまま統合されます。',
   idea:
     '独立した PR が 2 本あるだけで、やることは基本の取り込みの繰り返し。順番で結果が変わるかも考えてみて。',
-  hint: '緑の節を develop に → もう一本も develop に。順序は問いません。',
+  hint:
+    'feat/cart を develop に merge → fix/header も develop に merge。順序は問いません',
   initial: buildState(
     ['develop', 'feat/cart', 'fix/header'],
     {
@@ -120,13 +121,13 @@ const s02: Stage = {
 const s03: Stage = {
   id: 's-03',
   chapter: 'PR を取り込む',
-  title: '進んだ develop に PR をマージ',
+  title: '進んだ develop に PR を取り込む',
   description:
-    'リード：「feature 作ってる間に develop だいぶ進んだけど、そのまま feature を取り込んじゃって大丈夫」',
+    'リード：「feature 作ってる間に develop だいぶ進んだけど、そのまま取り込んで大丈夫。途中のコミットも、取り込んだ記録も残しといて」',
   lesson:
     '分岐元から develop が進んでいても merge は問題なくできます。マージコミットが develop 最新と feature 先端の両方を親に持ち、ここで合流したことが履歴で分かります。',
   idea:
-    '分岐したあとに develop が進んでいても、基本の取り込みはそのまま通用する。#01 と同じ考え方で大丈夫。',
+    '分岐したあとに develop が進んでいても、基本の取り込みはそのまま通用する。1 問目と同じ考え方で大丈夫。',
   hint: 'feature 先端を、進んだ develop 先端に merge',
   initial: buildState(
     ['develop', 'feature'],
@@ -171,7 +172,7 @@ const s04: Stage = {
     'rebase は自分のコミットを別の親の上に「移植」する操作。履歴が一直線になり、merge より前にコンフリクトをまとめて解消できます。',
   idea:
     'コンフリクトの根本原因は、feature の土台が古いこと。枝ごと最新の土台に積み直す操作があったはず。',
-  hint: 'feature の先端を develop の先端に rebase（モードを rebase に切替）',
+  hint: 'feature の先端を develop の先端に重ねる（rebase）',
   initial: buildState(
     ['develop', 'feature'],
     {
@@ -205,9 +206,9 @@ const s04: Stage = {
 const s05: Stage = {
   id: 's-05',
   chapter: 'コンフリクトを解消',
-  title: 'rebase してから merge で履歴を整える',
+  title: '一直線にしてから、取り込んだ記録も残す',
   description:
-    '上司：「履歴は一直線にしたいから、まず develop に rebase してから merge してくれ」',
+    '上司：「まず feature を最新の develop の上に並べ直して、履歴を一直線にして。そのあと、取り込んだ記録が残る形で develop に入れて」',
   lesson:
     'rebase で履歴を整えてから merge する「整形 merge」のフロー。マージコミットは残しつつ枝分かれを最小化し、レビューと履歴の両立を狙います。',
   idea:
@@ -249,7 +250,7 @@ const s06: Stage = {
   chapter: 'リリースと hotfix',
   title: 'hotfix を main → develop に取り込む',
   description:
-    'マネージャー：「本番落ちた、hotfix できたら main にマージしてリリース。同じ修正を develop にも取り込んでね」',
+    'マネージャー：「本番落ちた。hotfix できたら main に取り込んでリリース、同じものを develop にも。取り込んだ記録は両方に残してね」',
   lesson:
     '緊急修正は main にマージしてリリース、同じコミットを develop にも取り込んで両系統を揃えます。1 つの hotfix コミットを 2 箇所の親として共有させるのが定石。',
   idea:
@@ -290,9 +291,9 @@ const s06: Stage = {
 const s07: Stage = {
   id: 's-07',
   chapter: 'コンフリクトを解消',
-  title: '長期 PR を develop の最新に追従',
+  title: '長期 PR を develop の最新に追いつかせる',
   description:
-    'シニア：「長く開発続けてる feature、develop だいぶ進んでるから最新に rebase して追従させて」',
+    'シニア：「feature、長くやってるうちに develop がだいぶ進んだね。最新の develop から始めた形に並べ直しといて。マージコミットは増やさないで」',
   lesson:
     '長く独立して進んだブランチを最新 develop に追従させる定石。rebase でコミットを develop 先端に積み直すことで、PR をレビュー可能な状態に保てます。',
   idea:
@@ -335,9 +336,9 @@ const s07: Stage = {
 const s08: Stage = {
   id: 's-08',
   chapter: 'コンフリクトを解消',
-  title: '依存先 PR の最新先端に rebase',
+  title: '依存先の PR が先に進んだ',
   description:
-    'フロントリード：「feat/api 先に進めてるから、依存してる feat/ui を feat/api 先端に rebase しといて」',
+    'フロントリード：「feat/api が先に進んだよ。feat/ui はその上に載る作業だから、土台を最新の feat/api に移しといて」',
   lesson:
     '依存先のブランチが進んだら、自分のブランチの根元を依存先の先端に付け替える。rebase の引数を feat/api にすると土台ごと差し替えられます。',
   idea:
@@ -380,11 +381,11 @@ const s09: Stage = {
   chapter: 'PR を取り込む',
   title: '3 つの PR を一気に取り込む',
   description:
-    'PM：「スプリント終わるから、approve 済みの 3 つの PR ぜんぶ develop に取り込んで」',
+    'PM：「スプリント終わるから、approve 済みの 3 つの PR ぜんぶ develop に取り込んで。どの PR を入れたか後から追えるように」',
   lesson:
     '複数 PR を 1 本ずつマージしていく基本動作。マージコミットが連鎖して、どの PR がどの順で取り込まれたかが履歴で追えます。',
   idea:
-    'やることは #01 の繰り返し。3 本ぶん、1 本ずつ落ち着いて。',
+    'やることは 1 問目の繰り返し。3 本ぶん、1 本ずつ落ち着いて。',
   hint: '3 本の feature 枝を順に develop へ merge',
   initial: buildState(
     ['develop', 'feat/a', 'feat/b', 'feat/c'],
@@ -426,7 +427,7 @@ const s10: Stage = {
   chapter: 'コンフリクトを解消',
   title: '依存ブランチを連鎖的に最新化',
   description:
-    'リード：「develop 進んだから、まず feat/api を develop に rebase。その後 feat/ui も新しい feat/api に rebase して」',
+    'リード：「develop 進んだから、下の枝から順に最新の土台へ載せ直して。まず feat/api を develop の上に、その後 feat/ui を新しい feat/api の上に」',
   lesson:
     '下位ブランチを更新してから、その上のブランチを移植する 2 段 rebase。順序を逆にすると依存先が古いままになるので、土台から順に最新化するのが鉄則です。',
   idea:
@@ -470,9 +471,9 @@ const s10: Stage = {
 const s11: Stage = {
   id: 's-11',
   chapter: '使い分けの実践',
-  title: 'feature は merge、fix は rebase で使い分け',
+  title: '大きな feature と軽い fix を、それぞれに合う形で',
   description:
-    '上司：「長く進んだ feature は履歴残して merge、軽い fix は rebase で一直線にして」',
+    '上司：「長く進んだ feature は、取り込んだ記録を残して develop に入れて。軽い fix は、そのあとの develop の先に一直線でつなげて」',
   lesson:
     '大きな機能は merge で文脈を残し、小さな修正は rebase で一直線に。状況に応じた使い分けが実務での本質で、プロジェクト規約に合わせて選ぶのが大事です。',
   idea:
@@ -522,7 +523,7 @@ const s12: Stage = {
     'cherry-pick は特定の 1 コミットだけを別ブランチにコピーする操作。merge と違って他の変更は持ち込まれず、緊急修正の横展開で重宝します。',
   idea:
     '枝ごと merge すると余計な変更まで付いてくる。欲しいのは 1 コミットだけ——それ専用の操作がある。',
-  hint: 'main の HEAD を develop に cherry-pick',
+  hint: 'main の先端を develop に cherry-pick',
   initial: buildState(
     ['main', 'develop'],
     {
@@ -554,15 +555,15 @@ const s12: Stage = {
 
 const s13: Stage = {
   id: 's-13',
-  chapter: 'cherry-pick で移植',
+  chapter: '必要な修正だけもらう',
   title: '別チームのコミットだけ取り込む',
   description:
-    'リード：「あの修正だけ自分のブランチに欲しい。隣の experiment ブランチからピンポイントで取ってきて」',
+    'リード：「あの修正、自分のブランチにも欲しい。隣の experiment から、この 1 コミットだけ取ってきて」',
   lesson:
     '「ブランチ全体は要らないけど、この 1 コミットだけ欲しい」場面で cherry-pick が活きます。差分を一直線に積むのでレビューもしやすい。',
   idea:
     'experiment 全体は要らない。「この 1 コミットだけ」を自分の枝に写し取る操作を思い出して。',
-  hint: 'experiment の HEAD を feature に cherry-pick',
+  hint: 'experiment の先端を feature に cherry-pick',
   initial: buildState(
     ['develop', 'feature', 'experiment'],
     {
@@ -596,14 +597,14 @@ const s13: Stage = {
 
 const s14: Stage = {
   id: 's-14',
-  chapter: 'cherry-pick で移植',
-  title: 'hotfix を main・develop の両方に cherry-pick',
+  chapter: 'リリースと hotfix',
+  title: 'hotfix を main・develop の両方に当てる',
   description:
-    'CTO：「本番落ちた、hotfix を main にも develop にも、それぞれの先端に cherry-pick で当てて」',
+    'CTO：「本番落ちた。hotfix の修正 1 つだけを、main と develop それぞれの先端に入れて。マージコミットは作らないで」',
   lesson:
     'merge コミットを増やしたくない時、hotfix を 2 系統に cherry-pick で配ることで、各ブランチの履歴を一直線に保ちつつ修正を行き渡らせられます。',
   idea:
-    '#12 の応用。同じコミットを 2 つの先端にそれぞれ写せば、どちらの履歴も一直線のまま揃う。',
+    '3 問目の応用。同じコミットを 2 つの先端にそれぞれ写せば、どちらの履歴も一直線のまま揃う。',
   hint: 'hotfix を main へ cherry-pick → さらに develop へも cherry-pick',
   initial: buildState(
     ['main', 'develop', 'hotfix'],
@@ -645,7 +646,7 @@ const s15: Stage = {
     'reset --hard はブランチの先端を別の場所に付け替えて、進んでいたコミットを切り捨てる強力な巻き戻し。push 前のローカルでのみ安全に使えます。',
   idea:
     'push 前のローカルなら、間違いは「なかったこと」にできる。枝の先端を正しい場所へ付け替え直す。',
-  hint: 'develop の HEAD を main の HEAD に reset',
+  hint: 'develop の先端を main の先端に reset',
   initial: buildState(
     ['main', 'develop'],
     {
@@ -680,7 +681,7 @@ const s16: Stage = {
     'feature の作業をすべて捨てて develop と同じ状態から再スタートしたい時の reset。コミットは到達不能になるので、必要なら事前にバックアップしておくこと。',
   idea:
     '作業を丸ごと捨てて仕切り直したい。feature の先端をどこに揃えれば再スタートになる？',
-  hint: 'feature の HEAD を develop の HEAD に reset',
+  hint: 'feature の先端を develop の先端に reset',
   initial: buildState(
     ['develop', 'feature'],
     {
@@ -717,7 +718,7 @@ const s17: Stage = {
     'push 済みのコミットを reset で消すと共有履歴が壊れます。revert は「打ち消すコミット」を新規追加するので、履歴を残したまま安全に取り消せる正攻法。',
   idea:
     'push 済みの履歴は書き換えられない。「消す」のではなく「打ち消した記録を足す」のが正攻法。',
-  hint: 'feature の HEAD を main の HEAD に revert',
+  hint: 'feature の先端を main の先端に revert',
   initial: buildState(
     ['main', 'feature'],
     {
@@ -755,7 +756,7 @@ const s18: Stage = {
     'revert で打ち消しコミットを作るとリリース対象から外せます。後で問題が解消したら、その revert をさらに revert すれば再復活できる柔軟さが利点。',
   idea:
     '一旦無効化したいが、あとで戻すかもしれない。取り消し自体が履歴に残る操作なら復活も効く。',
-  hint: 'feature の HEAD を main の HEAD に revert',
+  hint: 'feature の先端を main の先端に revert',
   // feature は 1 コミットにする。複数コミットの機能を「先端だけ revert」しても
   // 手前のコミットが残り機能は止まらない（それを教えたい面ではない）。ここでは
   // 取り込んだ機能を revert 一発でまるごと無効化できることを教える。
@@ -796,7 +797,7 @@ const s19: Stage = {
     'squash merge は PR の複数コミットを 1 個に潰して取り込む方法。「fix typo」「rename」みたいな細かい履歴を本流に残したくない時の定番。',
   idea:
     '細かいコミットを本流に持ち込みたくない。ひとつに潰しながら取り込む方法があったはず。',
-  hint: 'feature の HEAD を develop の HEAD に squash',
+  hint: 'feature の先端を develop の先端に squash',
   initial: buildState(
     ['develop', 'feature'],
     {
@@ -836,7 +837,7 @@ const s20: Stage = {
     'main 向けは履歴を綺麗に保ちたい場面が多いです。squash で開発の試行錯誤を 1 コミットに集約してから取り込むと、リリースノートが書きやすくなります。',
   idea:
     'main の履歴は綺麗に保ちたい場面。試行錯誤を 1 コミットに集約してから取り込む。',
-  hint: 'feature の HEAD を main の HEAD に squash',
+  hint: 'feature の先端を main の先端に squash',
   initial: buildState(
     ['main', 'feature'],
     {
@@ -893,6 +894,13 @@ export const stages: ReadonlyArray<Stage> = [
   s09, // 18. 3 つの PR を一気に取り込む
   s10, // 19. 連鎖 rebase
   s11, // 20. merge と rebase の使い分け
+];
+
+/** 棚の段。遊ぶ順（stages の並び）を、上からこの数ずつ区切る */
+export const tiers: ReadonlyArray<{ readonly name: string; readonly size: number }> = [
+  { name: '基本', size: 6 },
+  { name: '応用', size: 6 },
+  { name: '複合', size: 8 },
 ];
 
 export const stage1: Stage = s01;

@@ -649,10 +649,11 @@ button:disabled {
 /* ---------- home ---------- */
 .home {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-  padding-top: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 4vw, 64px);
+  padding-block: 8px;
 }
 /* 木があって、その手前に札がある。盆栽展の並びに倣う */
 .hero {
@@ -663,7 +664,7 @@ button:disabled {
 .home-tree {
   position: relative;
   width: min(560px, 100%);
-  height: 400px;
+  height: clamp(280px, 100dvh - 420px, 420px);
 }
 .plate {
   position: relative;
@@ -681,8 +682,10 @@ button:disabled {
   font-weight: 600;
   font-size: clamp(20px, 2.6vw, 27px);
   line-height: 1.5;
-  text-wrap: balance;
-  word-break: auto-phrase;
+}
+/* 折り返すなら「、」の後ろで */
+.plate-name span {
+  display: inline-block;
 }
 .plate-desc {
   margin-top: 8px;
@@ -706,6 +709,119 @@ button:disabled {
   min-height: 48px;
   padding-inline: 26px;
   font-size: 16px;
+}
+
+/* ---------- 棚 ---------- */
+.shelf {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+.tier {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: end;
+}
+.tier + .tier {
+  margin-top: 10px;
+}
+/* 段の名前は、棚の横に掛ける札のように縦に書く */
+.tier-name {
+  writing-mode: vertical-rl;
+  justify-self: start;
+  padding-bottom: 38px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.tier-row {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+}
+.tier-row.of-8 {
+  grid-template-columns: repeat(8, 1fr);
+}
+/* 鉢の大きさは、いちばん詰まる段（8 鉢）に合わせて全段で揃える */
+.pot {
+  --pot-w: calc((100cqw - 34px) / 8);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: none;
+  border-radius: 6px 6px 0 0;
+}
+.pot svg {
+  display: block;
+  width: var(--pot-w);
+  height: auto;
+  margin-bottom: -5px;
+  position: relative;
+  z-index: 1;
+}
+/* 棚板。鉢ごとに描いても、隣とつながって 1 枚に見える */
+.pot-board {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--table);
+  border-top: 2px solid var(--table-edge);
+  color: #e4ebe7;
+}
+.pot-num {
+  /* 鉢は絵の左寄りにある。番号をその真下に置く */
+  transform: translateX(calc(var(--pot-w) * -0.172));
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tier-row li:first-child .pot-board {
+  border-bottom-left-radius: 3px;
+}
+.tier-row li:last-child .pot-board {
+  border-bottom-right-radius: 3px;
+}
+.pot-empty .pot-board {
+  color: #9aa6a1;
+}
+.pot-next .pot-board {
+  font-weight: 700;
+  background: var(--moss);
+  border-top-color: #7d9670;
+  color: #fff;
+}
+.pot:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+.pot:focus-visible {
+  outline-offset: -2px;
+  z-index: 2;
+}
+.shelf-note {
+  margin-top: 12px;
+  padding-left: 34px;
+  min-height: 1.6em;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+/* 横に並べる幅がなければ、木と札の下に棚を置く */
+@media (max-width: 1040px) {
+  .home {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 36px;
+    padding-bottom: 24px;
+  }
 }
 
 /* ---------- 狭い画面 ---------- */
@@ -890,10 +1006,38 @@ button:disabled {
   }
 
   .home {
-    gap: 24px;
+    gap: 30px;
   }
   .home-tree {
-    height: 320px;
+    height: 300px;
+  }
+
+  /* 8 鉢は 4 鉢ずつ、6 鉢は 3 鉢ずつ、2 段に分ける */
+  .tier {
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: start;
+  }
+  .tier + .tier {
+    margin-top: 20px;
+  }
+  .tier-name {
+    padding: 8px 0 0;
+    font-size: 16px;
+  }
+  .tier-row {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: 4px;
+  }
+  .tier-row.of-8 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .pot {
+    --pot-w: calc((100cqw - 26px) / 4);
+  }
+  .shelf-note {
+    order: -1;
+    margin: 0 0 14px;
+    padding-left: 0;
   }
 }
 /* 背の低いスマホ。道具を少し詰めて、1 画面に収める */
