@@ -36,6 +36,8 @@ export interface MergeResult {
   readonly state: BonsaiState;
   readonly command: string;
   readonly newCommitId: string | null;
+  /** 新しいコミット → もとになったコミット。盤面で「どこから来たか」を動きで見せるのに使う */
+  readonly origins: Readonly<Record<string, string>>;
   readonly ok: boolean;
   /** ok が false のとき、その操作が成立しない理由。UI 上で起こり得ない弾き方には付けない */
   readonly reason?: string;

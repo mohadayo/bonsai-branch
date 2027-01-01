@@ -5,12 +5,21 @@ export function newCommitId(): string {
   return `c${++counter}`;
 }
 
+/**
+ * 表示用の 6 桁のコミット番号。
+ *
+ * 連番の id（c1001, c1002, …）から作るので、末尾 1 文字の違いが上位の桁まで届かないと
+ * 先頭 6 桁が同じになり、別々のコミットが同じ番号に見える。最後に混ぜる段を入れて散らす。
+ */
 export function hashOf(id: string): string {
-  let h = 5381;
+  let h = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) {
-    h = ((h << 5) + h + id.charCodeAt(i)) >>> 0;
+    h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
   }
-  return h.toString(16).padStart(6, '0').slice(0, 6);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0).toString(16).padStart(8, '0').slice(0, 6);
 }
 
 /**
@@ -18,7 +27,14 @@ export function hashOf(id: string): string {
  * ドラッグ元と同じ枝に落とした場合など、UI 上そもそも起こせない弾き方には付けない。
  */
 function fail(state: BonsaiState, reason?: string): MergeResult {
-  return { state, command: '', newCommitId: null, ok: false, reason };
+  return {
+    state,
+    command: '',
+    newCommitId: null,
+    origins: {},
+    ok: false,
+    reason,
+  };
 }
 
 export function mergeBranches(
@@ -71,6 +87,7 @@ export function mergeBranches(
     state: newState,
     command: `git checkout ${target.name} && git merge --no-ff ${source.name}`,
     newCommitId: id,
+    origins: { [id]: source.head },
     ok: true,
   };
 }
@@ -132,6 +149,7 @@ export function rebaseBranch(
   }
 
   const newCommits: Record<string, Commit> = { ...state.commits };
+  const origins: Record<string, string> = {};
   let prev = target.head;
   let newSourceHead = target.head;
   for (const cid of toReplay) {
@@ -144,6 +162,7 @@ export function rebaseBranch(
       branch: sourceBranchId,
       message: orig.message,
     };
+    origins[newId] = cid;
     prev = newId;
     newSourceHead = newId;
   }
@@ -165,6 +184,7 @@ export function rebaseBranch(
     },
     command: `git checkout ${source.name} && git rebase ${target.name}`,
     newCommitId: newSourceHead,
+    origins,
     ok: true,
   };
 }
@@ -217,6 +237,7 @@ export function cherryPickBranch(
     },
     command: `git checkout ${target.name} && git cherry-pick ${hashOf(source.head)}`,
     newCommitId: newId,
+    origins: { [newId]: source.head },
     ok: true,
   };
 }
@@ -263,6 +284,7 @@ export function revertBranch(
     },
     command: `git checkout ${target.name} && git revert ${hashOf(source.head)}`,
     newCommitId: newId,
+    origins: { [newId]: source.head },
     ok: true,
   };
 }
@@ -302,6 +324,7 @@ export function resetBranch(
     state: collected,
     command: `git checkout ${source.name} && git reset --hard ${target.name}`,
     newCommitId: target.head,
+    origins: {},
     ok: true,
   };
 }
@@ -361,6 +384,7 @@ export function squashMergeBranches(
     },
     command: `git checkout ${target.name} && git merge --squash ${source.name} && git commit -m "${source.name}"`,
     newCommitId: newId,
+    origins: { [newId]: source.head },
     ok: true,
   };
 }

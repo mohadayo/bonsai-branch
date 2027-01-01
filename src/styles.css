@@ -9,28 +9,27 @@
      実際の展示台の色でもある */
   --bg: #d2dfd9;
   --surface: #ffffff;
-  --surface-soft: #f2f7f4;
+  --surface-soft: #f0f5f2;
+  /* 展示の卓。黒漆 */
+  --table: #2e3635;
+  --table-edge: #4b5654;
   --ink: #232a2b;
-  --ink-2: #46524f;
-  --ink-3: #78857f;
-  --ink-4: #aab5af;
-  --line: rgba(35, 42, 43, 0.12);
-  --line-strong: rgba(35, 42, 43, 0.26);
-  /* 木そのものの色 */
+  --ink-2: #414c49;
+  --ink-3: #535f5b;
+  --line: rgba(35, 42, 43, 0.14);
+  --line-strong: rgba(35, 42, 43, 0.3);
   --bark: #6f4a32;
-  --moss: #5d7052;
-  /* 6 操作の色。くすんだ伝統色で揃え、どれも地の青磁に沈まない明度にする */
-  --op-merge: #5d7052;
+  --moss: #4d6242;
+  --moss-deep: #3f5236;
+  --warn: #8c3f4d;
+  /* 6 操作の色。くすんだ伝統色で揃える。白い文字を載せるので、白との差は 4.5 倍以上 */
+  --op-merge: #4d6242;
   --op-rebase: #2f5266;
-  --op-cherry: #8c3f4d;
-  --op-squash: #9a7b3f;
-  --op-revert: #6b6070;
+  --op-cherry-pick: #8c3f4d;
+  --op-squash: #7a5d26;
+  --op-revert: #635868;
   --op-reset: #6f4b3a;
-  --shadow:
-    0 1px 2px rgba(35, 42, 43, 0.05),
-    0 4px 14px rgba(35, 42, 43, 0.07);
   --r: 8px;
-  --r-lg: 12px;
   --mono: 'JetBrains Mono', 'SF Mono', Menlo, ui-monospace, monospace;
   /* 見出しは硬筆・教科書体。盆栽の記録帳や展示札の手書きに連なる */
   --display: 'Klee One', 'Hiragino Mincho ProN', serif;
@@ -42,9 +41,9 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--sans);
-  min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  -webkit-text-size-adjust: 100%;
 }
 
 button {
@@ -52,1129 +51,1101 @@ button {
   color: inherit;
   cursor: pointer;
 }
+button:disabled {
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--op-rebase);
+  outline-offset: 2px;
+}
 
 /* 見た目からは消すが、フォーカスと読み上げには残す */
 .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
-  padding: 0;
   margin: -1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-  border: 0;
 }
 
 .app {
-  max-width: 1120px;
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 28px 24px 28px;
+  padding: 14px 24px 20px;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  /* 盤面が残りの高さを埋めて、フッターまで 1 画面に収まるようにする。
-     入りきらない高さの画面では素直にスクロールさせる（盤面を切らない） */
-  min-height: 100vh;
+}
+/* 問題の画面は 1 画面に収める。高さが足りない窓ではスクロールさせ、盤面はつぶさない */
+.app-play {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 640px;
 }
 
 /* ---------- header ---------- */
 .header {
+  flex: none;
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 24px;
-}
-.title {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  color: var(--ink);
+  align-items: center;
+  gap: 16px;
 }
 .logo {
   position: relative;
-  display: inline-block;
-  padding: 22px 4px 10px 18px;
+  display: block;
+  padding: 18px 4px 4px 0;
+  background: none;
+  border: none;
+  text-align: left;
 }
 .logo-art {
   position: absolute;
   top: 0;
-  left: 14px;
-  width: calc(100% - 18px);
-  height: 22px;
-  pointer-events: none;
+  left: 0;
+  width: 100%;
+  height: 20px;
 }
 .logo-text {
   font-family: var(--display);
   font-weight: 600;
-  font-size: 25px;
-  letter-spacing: 0.08em;
-  display: block;
-  position: relative;
-  z-index: 1;
-}
-.title-en {
-  font-family: var(--mono);
-  font-weight: 400;
-  font-size: 11px;
-  color: var(--ink-3);
-  letter-spacing: 0.16em;
-}
-
-/* ---------- home ---------- */
-/* 盆栽展の並びに倣う: 木があって、その手前に札がある。
-   左テキスト / 右ビジュアルに割らず、上から下に一列で読ませる */
-.home {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  flex: 1;
-  min-height: 0;
-  padding-bottom: 8px;
-}
-.home-tree {
-  /* aspect-ratio は App.tsx の HERO_ASPECT_DESKTOP と必ず揃える。
-     ずれると svg が viewBox を伸ばし、木の周りに余白ができる */
-  width: min(440px, 100%);
-  aspect-ratio: 1.325;
-  flex: none;
-  display: flex;
-}
-
-/* 札。木の手前に置かれ、銘と素性が書かれている */
-.plate {
-  width: min(560px, 100%);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--bark);
-  border-radius: 2px 2px var(--r) var(--r);
-  box-shadow:
-    0 -1px 0 rgba(255, 255, 255, 0.6),
-    0 10px 28px rgba(35, 42, 43, 0.12);
-  padding: 22px clamp(20px, 4vw, 34px) 20px;
-  /* 木の足元に立てかかって見えるよう、根元と少し重ねる。
-     .home の gap 20px と相殺されるので、その分を含めた値にする */
-  margin-top: -42px;
-  position: relative;
-  z-index: 1;
-}
-.plate-name {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: clamp(21px, 2.6vw, 27px);
-  line-height: 1.5;
-  letter-spacing: 0.02em;
-  color: var(--ink);
-}
-.plate-desc {
-  margin-top: 10px;
-  font-size: 13.5px;
-  line-height: 1.9;
-  color: var(--ink-2);
-}
-.plate-spec {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.plate-row {
-  display: grid;
-  grid-template-columns: 5.5em 1fr;
-  gap: 12px;
-  align-items: baseline;
-  font-size: 12.5px;
-}
-/* 全問終えたときの樹歴。札に彫られた記録として、この行だけ強くする */
-.plate-row.done dd {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--bark);
-  letter-spacing: 0.06em;
-}
-.plate-row dt {
-  font-family: var(--display);
-  color: var(--ink-3);
-  letter-spacing: 0.08em;
-}
-.plate-row dd {
-  color: var(--ink-2);
-}
-.plate-ops {
-  font-family: var(--mono);
-  font-size: 11.5px;
-  letter-spacing: 0.02em;
-  line-height: 1.8;
-}
-.home-cta {
-  margin-top: 20px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-}
-.home-start {
-  font-family: var(--display);
-  font-size: 14.5px;
-  padding: 11px 22px;
-}
-.home-start-from-zero {
-  font-size: 12.5px;
-  padding: 9px 14px;
-  background: transparent;
-  border-color: transparent;
-  color: var(--ink-2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.home-start-from-zero:hover:not(:disabled) {
-  color: var(--ink);
-  background: transparent;
-}
-
-.home-howto {
-  width: min(560px, 100%);
-  /* 直前の札が木に食い込んでいるぶん、ここは間を空けないと詰まって見える */
-  margin-top: 18px;
-}
-.home-howto-title {
-  font-family: var(--display);
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  color: var(--ink-3);
-  margin-bottom: 6px;
-}
-.home-howto-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-  width: 100%;
-}
-.home-howto-list li {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 10px 2px;
-  border-bottom: 1px solid var(--line);
-  font-family: var(--display);
-  font-size: 14px;
-  color: var(--ink-2);
-  line-height: 1.7;
-  letter-spacing: 0.01em;
-}
-/* 手順は本当に順番があるので数字を振る。ただし 01 / 02 ではなく漢数字で、
-   札や記録帳の書きぶりに合わせる */
-.home-howto-step {
-  font-family: var(--display);
-  font-size: 13px;
-  color: var(--bark);
-  flex: none;
-  width: 1.4em;
-  text-align: center;
-}
-
-@media (max-width: 720px) {
-  .home-tree {
-    width: min(420px, 100%);
-    aspect-ratio: 1.06;
-  }
-  .plate {
-    /* 木が小さくなるぶん、重ねる量も浅くする (gap 20px を含む) */
-    margin-top: -32px;
-  }
-  .plate-row {
-    grid-template-columns: 4.5em 1fr;
-    gap: 8px;
-  }
-  .home {
-    gap: 20px;
-  }
-}
-
-.logo-btn {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-}
-.logo-btn:disabled {
-  cursor: default;
-}
-
-/* ---------- rail ---------- */
-.rail {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.rail-btn {
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-2);
-  font-family: var(--mono);
-  font-size: 12px;
-  border-radius: var(--r);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-}
-.rail-btn:hover:not(:disabled) {
-  border-color: var(--ink-3);
-  color: var(--ink);
-}
-.rail-btn:disabled {
-  visibility: hidden;
-}
-.dots {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.dot {
-  position: relative;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ink-4);
-  border: none;
-  padding: 0;
-  transition: all 0.15s;
-}
-/* 見た目は 8px のまま、タップ領域だけ広げる（スマホで狙えるように）。
-   横は隣のドットと判定が重ならないよう gap の半分までに抑え、
-   縦だけ 24px まで伸ばす。列の間に押せない隙間はなくなる */
-.dot::after {
-  content: '';
-  position: absolute;
-  inset: -8px -3px;
-}
-.dot:hover {
-  background: var(--ink-3);
-  transform: scale(1.2);
-}
-.dot.done {
-  background: var(--moss);
-}
-.dot.current {
-  background: var(--op-cherry);
-  width: 22px;
-  border-radius: 999px;
-}
-.dot.locked {
-  background: transparent;
-  border: 1px dashed var(--ink-4);
-  cursor: not-allowed;
-}
-.dot.locked:hover {
-  background: transparent;
-  transform: none;
-}
-
-/* ---------- prompt ---------- */
-.prompt {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.meta {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-.meta-num {
-  color: var(--op-cherry);
-  font-weight: 700;
-}
-.meta-chapter {
-  color: var(--ink-3);
-}
-.meta-cleared {
-  font-family: var(--display);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  color: var(--moss);
-  border: 1px solid var(--moss);
-  border-radius: 2px;
-  padding: 1px 6px;
-  margin-left: 2px;
-}
-.t {
-  font-family: var(--display);
-  font-weight: 600;
   font-size: 22px;
-  color: var(--ink);
-  letter-spacing: 0.04em;
-  line-height: 1.35;
-  /* 1〜2 行差でレイアウトを揺らさないため、2 行ぶん確保 */
-  min-height: calc(22px * 1.35 * 2);
-}
-.d {
-  font-family: var(--display);
-  font-size: 15px;
-  font-weight: 400;
-  color: var(--ink-2);
-  line-height: 1.75;
-  letter-spacing: 0.01em;
-  max-width: 720px;
-  /* 1〜2 行差でレイアウトを揺らさないため、2 行ぶん確保 */
-  min-height: calc(15px * 1.75 * 2);
-}
-.actions {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 4px;
-  flex-wrap: wrap;
-}
-.modes {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.hint-link {
-  background: transparent;
-  border: none;
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: 11px;
   letter-spacing: 0.06em;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 4px;
-  transition: color 0.15s;
-}
-.hint-link:hover {
-  color: var(--op-cherry);
-}
-.hint-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font-family: var(--display);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-}
-.mode {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 3px 3px 3px 10px;
-  width: fit-content;
-}
-.mode-group-label {
-  font-family: var(--display);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: var(--ink-2);
-  margin-right: 6px;
-}
-.mode-btn {
-  background: transparent;
-  border: none;
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: 11px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  letter-spacing: 0.04em;
-  transition: all 0.15s;
-}
-.mode-btn.on {
-  background: var(--ink);
-  color: #fff;
-}
-.mode-btn:not(.on):hover {
-  color: var(--ink);
-}
-.mode-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.mdot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-.mdot-merge {
-  background: var(--op-merge);
-}
-.mdot-rebase {
-  background: var(--op-rebase);
-}
-.mdot-cherry-pick {
-  background: var(--op-cherry);
-}
-.mdot-squash {
-  background: var(--op-squash);
-}
-.mdot-revert {
-  background: var(--op-revert);
-}
-.mdot-reset {
-  background: var(--op-reset);
-}
-
-/* ---------- boards ---------- */
-.boards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  flex: 1;
-  min-height: 0;
-}
-.board {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  overflow: hidden;
-  position: relative;
-  box-shadow: var(--shadow);
-  transition: box-shadow 0.4s;
-  display: flex;
-  flex-direction: column;
-}
-.board.cleared {
-  box-shadow:
-    0 0 0 1px var(--moss),
-    0 0 24px rgba(93, 112, 82, 0.28),
-    var(--shadow);
-}
-.bh {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-}
-.lbl {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 11px;
-  color: #fff;
-  padding: 2px 9px;
-  border-radius: 3px;
-  letter-spacing: 0.1em;
-}
-.lbl.your {
-  background: var(--bark);
-}
-.lbl.goal {
-  background: var(--moss);
-}
-.bb {
-  padding: 16px;
-  background: var(--surface-soft);
-  position: relative;
-  flex: 1;
-  /* 余りがあれば伸びる。ここはクリア表示が出て盤面が縮むときの下限で、
-     これを下回るならスクロールさせる（コミットが読めない大きさにしない） */
-  min-height: 320px;
-  display: flex;
-  flex-direction: column;
-}
-.bb-inner {
-  flex: 1;
-  display: flex;
-  min-height: 0;
-  /* 中の svg を絶対配置で浮かせる基準。svg は height:100% を解決できないと
-     viewBox の縦横比で自前の高さを主張し、それが盤面 → .app の高さを決めてしまう */
-  position: relative;
-}
-.bb-inner > svg,
-.bb-inner > div {
-  position: absolute;
-  inset: 0;
-}
-.bb-inner > div {
-  display: flex;
-}
-.bb-inner svg {
-  width: 100%;
-  height: 100%;
+  line-height: 1.3;
   display: block;
 }
-.check {
-  position: absolute;
-  inset: 0;
+.nav {
   display: flex;
   align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  font-size: 140px;
-  color: rgba(93, 112, 82, 0.45);
-  font-family: var(--display);
-  font-weight: 600;
-  z-index: 2;
-}
-
-/* ---------- mask ---------- */
-.mask {
-  flex: 1;
-  align-self: stretch;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 24px;
-  border: 2px dashed var(--line-strong);
-  border-radius: 8px;
-  background-image: repeating-linear-gradient(
-    45deg,
-    transparent 0,
-    transparent 12px,
-    rgba(35, 42, 43, 0.03) 12px,
-    rgba(35, 42, 43, 0.03) 24px
-  );
-  text-align: center;
-}
-.mask-icon {
-  font-family: var(--display);
-  font-size: 48px;
-  font-weight: 700;
-  color: var(--ink-4);
-  line-height: 1;
-}
-.mask-text {
-  font-family: var(--display);
-  font-size: 14px;
-  color: var(--ink-2);
-  letter-spacing: 0.04em;
-}
-.mask-sub {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--ink-3);
-  letter-spacing: 0.06em;
-}
-.reveal-btn {
-  margin-left: auto;
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: 11px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  letter-spacing: 0.04em;
-  transition: all 0.15s;
-}
-.reveal-btn:hover {
-  border-color: var(--op-cherry);
-  color: var(--op-cherry);
-}
-
-/* ---------- footer ---------- */
-.foot {
-  display: flex;
-  justify-content: center;
   gap: 8px;
 }
+.nav-btn {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 15px;
+  line-height: 1;
+}
+.nav-btn:hover:not(:disabled) {
+  background: var(--surface);
+}
+.nav-btn:disabled {
+  opacity: 0.35;
+}
+.nav-btn:last-child {
+  margin-left: 8px;
+}
+.nav-num {
+  min-width: 4.2em;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 18px;
+}
+.nav-total {
+  font-weight: 400;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+/* ---------- buttons ---------- */
 .btn {
+  min-height: 44px;
+  padding: 8px 18px;
   background: var(--surface);
   color: var(--ink-2);
-  border: 1px solid var(--line);
-  padding: 8px 16px;
+  border: 1px solid var(--line-strong);
   border-radius: var(--r);
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  transition: all 0.15s;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 .btn:hover:not(:disabled) {
   border-color: var(--ink-3);
   color: var(--ink);
 }
 .btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink-3);
+  opacity: 0.6;
 }
 .btn.primary {
   background: var(--moss);
-  color: #fff;
   border-color: var(--moss);
+  color: #fff;
 }
 .btn.primary:hover {
-  background: #6d8360;
-  border-color: #6d8360;
-}
-
-/* ---------- hint tooltip ---------- */
-.hint-wrap {
-  position: relative;
-  display: inline-flex;
-}
-.hint-tooltip {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: max-content;
-  max-width: 320px;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--op-cherry);
-  border-radius: var(--r);
-  padding: 12px 16px;
-  box-shadow:
-    0 12px 32px rgba(35, 42, 43, 0.16),
-    0 2px 6px rgba(35, 42, 43, 0.08);
-  z-index: 50;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-2px);
-  transition: opacity 0.15s ease, visibility 0.15s ease, transform 0.15s ease;
-  pointer-events: none;
-}
-.hint-wrap:hover .hint-tooltip,
-.hint-wrap:focus-within .hint-tooltip,
-.hint-link[aria-expanded='true'] ~ .hint-tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-.hint-tooltip strong {
-  display: block;
-  font-family: var(--display);
-  font-size: 11px;
-  color: var(--op-cherry);
-  letter-spacing: 0.18em;
-  margin-bottom: 6px;
-}
-.hint-tooltip p {
-  font-family: var(--display);
-  font-size: 13px;
-  color: var(--ink);
-  line-height: 1.65;
-}
-/* 二段目 (操作)。一段目の考え方と区切って、答えを読むかは目線で選ばせる */
-.hint-move {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--line);
-}
-/* ボタンとツールチップの間の 8px の隙間をホバーで渡れるようにする透明ブリッジ。
-   これが無いと、カーソルを乗せに行く途中でホバーが切れて消える */
-.hint-tooltip::before {
-  content: '';
-  position: absolute;
-  top: -10px;
-  left: 0;
-  right: 0;
-  height: 10px;
-}
-
-/* ---------- banner ---------- */
-.banner {
-  position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--moss);
+  background: var(--moss-deep);
   color: #fff;
-  padding: 10px 18px;
-  border-radius: 999px;
-  font-family: var(--display);
-  letter-spacing: 0.06em;
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow: 0 12px 32px rgba(94, 111, 62, 0.32);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  z-index: 60;
 }
-.banner-next {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  transition: background 0.15s;
-}
-.banner-next:hover {
-  background: rgba(255, 255, 255, 0.32);
-}
-
-/* ---------- command line ---------- */
-/* 成立しない操作をしたときの一言。クリア表示と同じ場所に、入れ替わりで出す */
-.op-error {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: 640px;
-  padding: 10px 16px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--op-cherry);
-  border-radius: var(--r);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.65;
-}
-/* 枝を選んだあと、相手を選ぶまでの案内。誤操作の一言と同じ場所に出す */
-.pick-hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 640px;
-  padding: 10px 16px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--moss);
-  border-radius: var(--r);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--ink-2);
-  font-size: 13px;
-  line-height: 1.65;
-}
-.pick-hint-name {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink);
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  padding: 1px 7px;
-}
-.op-error-mark {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--op-cherry);
-}
-
-.cmd-line {
-  /* クリアするまで中身が空なので、その間の高さは盤面に回す */
+/* ---------- play ---------- */
+.play {
+  flex: 1;
   min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 4px;
-  position: relative;
-}
-.cmd-prompt {
-  color: var(--moss);
-  font-weight: 700;
-  flex: 0 0 auto;
-}
-.cmd-text {
-  font-weight: 500;
-  background: none;
-  color: inherit;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-.solved {
-  width: 100%;
-  max-width: 720px;
-  background: var(--surface);
-  border: 1px solid rgba(93, 112, 82, 0.4);
-  border-left: 3px solid var(--moss);
-  border-radius: var(--r);
-  padding: 14px 18px 14px 16px;
-  display: flex;
   flex-direction: column;
-  gap: 10px;
-  box-shadow:
-    0 1px 2px rgba(35, 42, 43, 0.04),
-    0 8px 24px rgba(93, 112, 82, 0.12);
 }
-.solved-head {
+.prompt {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  padding: 10px 0 14px;
+}
+.meta {
   display: flex;
   align-items: center;
   gap: 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+  /* 字体が届いた瞬間に行の高さが変わると盤面まで動くので、固定する */
+  height: 20px;
+  line-height: 20px;
 }
-.solved-badge {
+.meta-cleared {
+  font-size: 12px;
+  color: var(--moss-deep);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 6px;
+}
+.t {
+  margin-top: 2px;
   font-family: var(--display);
   font-weight: 600;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  color: #fff;
-  background: var(--moss);
-  padding: 3px 10px;
-  border-radius: 3px;
-  flex: 0 0 auto;
+  font-size: 23px;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  word-break: auto-phrase;
+  text-wrap: pretty;
 }
-.solved-step-count {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--ink-3);
-  letter-spacing: 0.04em;
+.d {
+  margin-top: 4px;
+  font-family: var(--display);
+  font-size: 16px;
+  color: var(--ink-2);
+  line-height: 1.65;
+  max-width: 50em;
+  text-wrap: pretty;
 }
-.solved-cmds {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+
+.hint-wrap {
+  position: relative;
+  flex: none;
 }
-.solved-cmd-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.hint {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(360px, calc(100vw - 32px));
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  box-shadow: 0 14px 34px rgba(35, 42, 43, 0.2);
+  font-family: var(--display);
+  font-size: 15px;
+  line-height: 1.75;
+}
+/* 二段目（操作）。一段目の考え方と区切って、答えを読むかは目線で選ばせる */
+.hint-move {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+  color: var(--ink-2);
+}
+
+/* 展示の卓。いまの木と見本を、同じ卓に同じ大きさで並べる。
+   見本の場所は閉じている間も空けておく。開いたときに木を動かさないため */
+.stand {
+  flex: 1;
+  min-height: 280px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+  border-radius: 12px;
+  overflow: hidden;
+  background:
+    linear-gradient(var(--table-edge), var(--table-edge)) 0 calc(100% - 26px) / 100% 2px no-repeat,
+    linear-gradient(var(--table), var(--table)) 0 100% / 100% 26px no-repeat,
+    var(--surface-soft);
+  border: 1px solid var(--line);
+}
+.now,
+.sample {
+  position: relative;
   min-width: 0;
+  min-height: 0;
 }
-.solved-step-num {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--moss);
-  color: #fff;
+.bonsai {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.stand-label {
+  position: absolute;
+  top: 14px;
+  --inset: 18px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.stand-label.at-left {
+  left: var(--inset);
+}
+.stand-label.at-right {
+  right: var(--inset);
+}
+/* 盆栽展と同じく、鉢の横の卓上に札を立てる。開いても閉じても場所は変えない */
+.sample-tag {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  min-height: 44px;
+  padding: 6px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--ink);
+}
+.sample-tag:hover {
+  border-color: var(--ink-3);
+}
+.sample .bonsai {
+  animation: appear 0.35s ease-out;
+}
+
+/* ---------- 木 ---------- */
+.zone rect {
+  fill: transparent;
+  cursor: grab;
+}
+.bonsai-dragging,
+.bonsai-dragging .zone rect {
+  cursor: grabbing;
+}
+.msg-text {
+  font-family: var(--sans);
+  font-weight: 500;
+  fill: var(--ink);
+}
+.msg-hash {
   font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 700;
-  display: inline-flex;
+  fill: var(--ink-3);
+}
+.join {
+  fill: none;
+  stroke-linecap: round;
+}
+.ring-picked {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ring-refused {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+.ring-focus {
+  fill: none;
+  stroke: var(--op-rebase);
+  stroke-width: 2.5;
+}
+/* 下見は線と節だけをうすくし、文は読める濃さを保つ */
+.ghost-line,
+.ghost-node {
+  opacity: 0.72;
+}
+.ghost-line {
+  fill: none;
+  stroke-width: 3;
+  stroke-dasharray: 5 5;
+  stroke-linecap: round;
+}
+.ghost-node {
+  fill: var(--surface);
+  stroke-width: 2.5;
+  stroke-dasharray: 4 3;
+}
+.bloom-in {
+  animation: bloom 0.5s cubic-bezier(0.2, 1.5, 0.5, 1) backwards;
+}
+@keyframes bloom {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- 案内の 1 行 ---------- */
+/* 高さは中身によらず固定。ここが伸び縮みすると、盤面が動いて狙いがずれる */
+.guide {
+  flex: none;
+  height: var(--guide-h);
+  display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-}
-.solved-cmd {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  color: var(--ink);
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 6px 12px;
-  flex: 1 1 auto;
-  min-width: 0;
+  gap: 14px;
   overflow: hidden;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink-2);
 }
-.solved-cmd .cmd-prompt {
-  color: var(--moss);
-  font-weight: 700;
-  flex: 0 0 auto;
-}
-.solved-cmd .cmd-text {
+.guide-preview .guide-text {
   color: var(--ink);
   font-weight: 500;
-  white-space: nowrap;
+}
+.guide-refuse .guide-text {
+  color: var(--warn);
+  font-weight: 500;
+}
+.guide-cmd {
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 4px 10px;
+  background: var(--surface);
+  border-radius: 4px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.solved-lesson {
+
+/* ---------- 道具 ---------- */
+/* 結果は「案内 + 道具」とぴったり同じ高さにする。解いた瞬間に盤面が縮まないように */
+.play {
+  --guide-h: 52px;
+  --tools-h: 132px;
+}
+.is-cleared .guide {
+  display: none;
+}
+.tools {
+  flex: none;
+  height: var(--tools-h);
+  display: grid;
+  grid-template-columns: 4fr 2fr auto;
+  gap: 20px;
+}
+.tool-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tool-label {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.tool-row {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+}
+.tool {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--tool);
+}
+.tool:hover {
+  border-color: var(--tool);
+}
+.tool[aria-pressed='true'] {
+  background: var(--tool);
+  border-color: var(--tool);
+  color: #fff;
+}
+.tool-merge {
+  --tool: var(--op-merge);
+}
+.tool-rebase {
+  --tool: var(--op-rebase);
+}
+.tool-cherry-pick {
+  --tool: var(--op-cherry-pick);
+}
+.tool-squash {
+  --tool: var(--op-squash);
+}
+.tool-revert {
+  --tool: var(--op-revert);
+}
+.tool-reset {
+  --tool: var(--op-reset);
+}
+.op-icon {
+  width: 46px;
+  height: 37px;
+}
+.op-new {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-opacity: 0.3;
+}
+.op-hollow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+}
+.tool-name {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.tool-gloss {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.tool[aria-pressed='true'] .tool-gloss {
+  color: #fff;
+}
+.tool-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---------- 結果 ---------- */
+.result {
+  flex: none;
+  height: calc(var(--guide-h) + var(--tools-h));
+  padding-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto;
+  gap: 8px 32px;
+  align-items: center;
+  animation: appear 0.35s ease-out;
+}
+.result-mark {
   font-family: var(--display);
+  font-weight: 600;
+  font-size: 25px;
+  line-height: 1.3;
+  color: var(--moss-deep);
+}
+.result-cmds {
+  list-style: none;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.result-cmds code {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 10px;
+  background: var(--surface);
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.result-lesson {
+  font-size: 14.5px;
+  line-height: 1.75;
+}
+.result-next {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+.result-next .primary {
+  min-height: 52px;
+  padding-inline: 28px;
+  font-size: 16px;
+}
+
+/* ---------- あそびかた ---------- */
+.howto {
+  margin: auto;
+  width: min(480px, calc(100vw - 32px));
+  border: none;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 60px rgba(35, 42, 43, 0.34);
+}
+.howto::backdrop {
+  background: rgba(35, 42, 43, 0.42);
+}
+.howto-body {
+  padding: 26px 28px 28px;
+}
+.howto h2 {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 21px;
+}
+.howto ol {
+  margin: 14px 0 0 1.5em;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.howto li + li {
+  margin-top: 8px;
+}
+.howto-keys {
+  margin: 20px 0 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.howto-keys div {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+}
+.howto-keys dt {
+  font-family: var(--mono);
+}
+.howto-keys dd {
+  color: var(--ink-2);
+}
+
+/* ---------- home ---------- */
+.home {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 25rem) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 4vw, 64px);
+  padding-block: 8px;
+}
+/* 木があって、その手前に札がある。盆栽展の並びに倣う */
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.home-tree {
+  position: relative;
+  width: min(560px, 100%);
+  height: clamp(280px, 100dvh - 420px, 420px);
+}
+.plate {
+  position: relative;
+  width: min(600px, 100%);
+  margin-top: -12px;
+  padding: 22px clamp(20px, 4vw, 34px) 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--bark);
+  border-radius: 2px 2px var(--r) var(--r);
+  box-shadow: 0 10px 28px rgba(35, 42, 43, 0.12);
+}
+.plate-name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(20px, 2.6vw, 27px);
+  line-height: 1.5;
+}
+/* 折り返すなら「、」の後ろで */
+.plate-name span {
+  display: inline-block;
+}
+.plate-desc {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+.plate-ops {
+  margin-top: 10px;
   font-size: 13.5px;
   line-height: 1.7;
+  color: var(--ink-3);
+}
+.home-cta {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.home-cta .primary {
+  min-height: 48px;
+  padding-inline: 26px;
+  font-size: 16px;
+}
+
+/* ---------- 棚 ---------- */
+.shelf {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+.tier {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: end;
+}
+.tier + .tier {
+  margin-top: 10px;
+}
+/* 段の名前は、棚の横に掛ける札のように縦に書く */
+.tier-name {
+  writing-mode: vertical-rl;
+  justify-self: start;
+  padding-bottom: 38px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: 0.12em;
+  line-height: 1.3;
   color: var(--ink-2);
-  letter-spacing: 0.02em;
-  margin: 0;
 }
-.solved-badge.final {
-  background: linear-gradient(135deg, var(--op-squash), var(--op-cherry));
-  letter-spacing: 0.22em;
-  padding: 4px 14px;
-  font-size: 12px;
+.tier-row {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
 }
-.solved .final-lesson {
-  color: var(--ink);
+.tier-row.of-8 {
+  grid-template-columns: repeat(8, 1fr);
+}
+/* 鉢の大きさは、いちばん詰まる段（8 鉢）に合わせて全段で揃える */
+.pot {
+  --pot-w: calc((100cqw - 34px) / 8);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: none;
+  border-radius: 6px 6px 0 0;
+}
+.pot svg {
+  display: block;
+  width: var(--pot-w);
+  height: auto;
+  margin-bottom: -5px;
+  position: relative;
+  z-index: 1;
+}
+/* 棚板。鉢ごとに描いても、隣とつながって 1 枚に見える */
+.pot-board {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--table);
+  border-top: 2px solid var(--table-edge);
+  color: #e4ebe7;
+}
+.pot-num {
+  /* 鉢は絵の左寄りにある。番号をその真下に置く */
+  transform: translateX(calc(var(--pot-w) * -0.172));
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tier-row li:first-child .pot-board {
+  border-bottom-left-radius: 3px;
+}
+.tier-row li:last-child .pot-board {
+  border-bottom-right-radius: 3px;
+}
+.pot-empty .pot-board {
+  color: #9aa6a1;
+}
+.pot-next .pot-board {
+  font-weight: 700;
+  background: var(--moss);
+  border-top-color: #7d9670;
+  color: #fff;
+}
+.pot:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+.pot:focus-visible {
+  outline-offset: -2px;
+  z-index: 2;
+}
+.shelf-note {
+  margin-top: 12px;
+  padding-left: 34px;
+  min-height: 1.6em;
   font-size: 14px;
-  line-height: 1.85;
+  line-height: 1.6;
+  color: var(--ink-2);
 }
 
-
-/* ---------- responsive ---------- */
-@media (max-width: 720px) {
-  .app {
-    padding: 22px 16px 36px;
-    gap: 18px;
-    /* ボードが縦に 2 枚並ぶので、1 画面に押し込めずスクロールさせる */
-    min-height: auto;
-  }
-  .boards {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  /* header: row のまま、title 内を縦積み */
-  .header {
-    align-items: center;
-    gap: 12px;
-  }
-  .title {
+/* 横に並べる幅がなければ、木と札の下に棚を置く */
+@media (max-width: 1040px) {
+  .home {
+    display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-    flex: 1 1 auto;
-    min-width: 0;
+    align-items: stretch;
+    gap: 36px;
+    padding-bottom: 24px;
+  }
+}
+
+/* ---------- 狭い画面 ---------- */
+@media (max-width: 760px) {
+  .app {
+    padding: 8px 14px 12px;
+  }
+  .app-play {
+    min-height: 560px;
   }
   .logo {
-    padding: 20px 4px 8px 16px;
-  }
-  .logo-text {
-    font-size: 21px;
-    letter-spacing: 0.06em;
+    padding: 15px 2px 2px 0;
   }
   .logo-art {
-    height: 20px;
+    height: 17px;
   }
-  .title-en {
-    font-size: 10px;
-  }
-  /* prompt — フォント縮小に合わせて min-height も再計算 */
-  .t {
+  .logo-text {
     font-size: 18px;
-    min-height: calc(18px * 1.35 * 2);
+    letter-spacing: 0.02em;
   }
-  .d {
-    font-size: 14.5px;
-    line-height: 1.7;
-    min-height: calc(14.5px * 1.7 * 2);
-  }
-
-  /* mode 群: グループラベルを上に、ボタンを行で並べる */
-  .actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-  .modes {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    width: 100%;
-  }
-  .mode {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
-    width: 100%;
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    padding: 0;
-  }
-  .mode-group-label {
-    grid-column: 1 / -1;
-    margin: 0;
-    color: var(--ink-2);
-  }
-  .mode-btn {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    padding: 9px 10px;
-    font-size: 12px;
-    justify-content: center;
-    min-width: 0;
-    white-space: nowrap;
-  }
-  .mode-btn.on {
-    background: var(--ink);
-    color: #fff;
-    border-color: var(--ink);
-  }
-
-  /* hint: 右上配置を維持しつつ画面外に出ないようクランプ */
-  .hint-wrap {
-    align-self: flex-end;
-  }
-  .hint-tooltip {
-    max-width: min(320px, calc(100vw - 32px));
-  }
-
-  /* boards: 縦並びでも縦に伸びすぎないように高さを抑える */
-  .bb {
-    min-height: 380px;
-    padding: 12px;
-  }
-
-  /* solved cmd: 長いコマンドを折り返す。空白や記号区切りを優先して文字途中の改行を抑える */
-  .solved-cmd .cmd-text {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    word-break: normal;
-  }
-
-  /* 答えボードの大きい ✓ がモバイルだと大きすぎる */
-  .check {
-    font-size: 100px;
-  }
-
-  /* footer */
-  .foot {
-    flex-wrap: wrap;
-  }
-
-  /* rail */
-  .rail {
-    gap: 10px;
-  }
-  .dots {
-    gap: 6px;
-  }
-}
-
-@media (max-width: 380px) {
-  .dots {
+  .nav {
     gap: 4px;
   }
-  .dot::after {
-    inset: -8px -2px;
+  .nav-btn {
+    width: 38px;
+    height: 38px;
   }
-  .mode-btn {
-    font-size: 11.5px;
-    padding: 8px 6px;
+  .nav-btn:last-child {
+    margin-left: 4px;
   }
-  .bb {
-    min-height: 340px;
-    padding: 10px;
+  .nav-num {
+    min-width: 3.4em;
+    font-size: 16px;
+  }
+  .nav-total {
+    font-size: 13px;
+  }
+
+  .prompt {
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px 0 8px;
+  }
+  .meta {
+    font-size: 12px;
+  }
+  .t {
+    font-size: 17px;
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+  .d {
+    margin-top: 2px;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .hint-wrap .btn {
+    padding-inline: 12px;
+  }
+
+  /* 見本は横に並べる幅がないので、同じ場所で入れ替える */
+  .stand {
+    display: block;
+    min-height: 210px;
+  }
+  .now,
+  .sample {
+    position: absolute;
+    inset: 0;
+  }
+  .sample,
+  .sample-open .now {
+    visibility: hidden;
+  }
+  .sample-open .sample {
+    visibility: visible;
+  }
+  .stand-label {
+    top: 9px;
+    --inset: 12px;
+    font-size: 14px;
+  }
+  .sample-tag {
+    right: 6px;
+    bottom: 6px;
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+
+  .play {
+    --guide-h: 58px;
+    --tools-h: 196px;
+  }
+  .guide {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 13.5px;
+    line-height: 1.4;
+    text-align: center;
+  }
+  .guide-cmd {
+    max-width: 100%;
+    font-size: 12px;
+    letter-spacing: -0.04em;
+    line-height: 1.35;
+    padding: 1px 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tools {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 1fr 1fr 44px;
+    gap: 6px;
+  }
+  .tool-group,
+  .tool-row {
+    display: contents;
+  }
+  .tool-label {
+    display: none;
+  }
+  .tool {
+    gap: 0;
+  }
+  .op-icon {
+    width: 30px;
+    height: 24px;
+  }
+  .tool-name {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .tool-gloss {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .tool-side {
+    grid-column: 1 / -1;
+    flex-direction: row;
+  }
+  .tool-side .btn {
+    flex: 1;
+  }
+
+  .result {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding-top: 8px;
+  }
+  .result-head {
+    flex: none;
+  }
+  .result-mark {
+    font-size: 20px;
+  }
+  .result-cmds {
+    margin-top: 2px;
+  }
+  .result-cmds code {
+    font-size: 12px;
+    line-height: 1.5;
+    letter-spacing: -0.04em;
+    padding-inline: 6px;
+  }
+  .result-lesson {
+    flex: 1 0 auto;
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  /* 解説が入りきらない画面では結果の中だけ動かし、ボタンは見えたままにする */
+  .result {
+    overflow-y: auto;
+    /* 枠の中で切れないように、フォーカスの縁取りの分だけ外へ広げる */
+    margin: 0 -5px -5px;
+    padding-inline: 5px;
+    padding-bottom: 5px;
+    height: calc(var(--guide-h) + var(--tools-h) + 5px);
+  }
+  .result-next {
+    flex: none;
+    flex-direction: row;
+    position: sticky;
+    bottom: 0;
+    background: var(--bg);
+  }
+  .result-next .primary {
+    flex: 1;
+    min-height: 46px;
+  }
+
+  .home {
+    gap: 30px;
+  }
+  .home-tree {
+    height: 300px;
+  }
+
+  /* 8 鉢は 4 鉢ずつ、6 鉢は 3 鉢ずつ、2 段に分ける */
+  .tier {
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: start;
+  }
+  .tier + .tier {
+    margin-top: 20px;
+  }
+  .tier-name {
+    padding: 8px 0 0;
+    font-size: 16px;
+  }
+  .tier-row {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: 4px;
+  }
+  .tier-row.of-8 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .pot {
+    --pot-w: calc((100cqw - 26px) / 4);
+  }
+  .shelf-note {
+    order: -1;
+    margin: 0 0 14px;
+    padding-left: 0;
+  }
+}
+/* 背の低いスマホ。Safari は上下のバーの分だけ低くなるので、よくある高さ。
+   章の名前を省き、道具を詰めて、その分を盤面に回す */
+@media (max-width: 760px) and (max-height: 700px) {
+  .app {
+    padding-block: 4px 8px;
+  }
+  .app-play {
+    min-height: 520px;
+  }
+  .play {
+    --guide-h: 44px;
+    --tools-h: 162px;
+  }
+  .stand {
+    min-height: 190px;
+  }
+  .prompt {
+    padding-block: 2px 6px;
+  }
+  .meta {
+    display: none;
+  }
+  .d {
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .tools {
+    gap: 5px;
+  }
+  .op-icon {
+    height: 18px;
+  }
+  .result {
+    gap: 3px;
+    padding-top: 4px;
+  }
+  .result-mark {
+    font-size: 17px;
+    line-height: 1.3;
+  }
+  .result-cmds code {
+    line-height: 1.4;
+    letter-spacing: -0.055em;
+    padding-inline: 4px;
+  }
+  .result-lesson {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .result-next .btn,
+  .result-next .primary {
+    min-height: 44px;
+  }
+}
+/* iPhone SE の Safari など。絵を省いて、盤面の高さを残す */
+@media (max-width: 760px) and (max-height: 600px) {
+  .play {
+    --tools-h: 134px;
+  }
+  .op-icon {
+    display: none;
+  }
+  /* 盤面が低いと枝の節に重なるので、見た目だけ小さくする。押せる広さは 44px のまま */
+  .sample-tag {
+    right: 4px;
+    bottom: 4px;
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .sample-tag::after {
+    content: '';
+    position: absolute;
+    inset: -12px -4px -4px;
+  }
+  .stand {
+    min-height: 180px;
+  }
+}
+@media (max-width: 374px) {
+  .result-cmds code {
+    letter-spacing: -0.08em;
+    padding-inline: 3px;
+  }
+}
+@media (min-width: 761px) {
+  .is-cleared .sample-tag {
+    display: none;
   }
 }
 
-/* OS の「視差効果を減らす」設定では CSS 側の動きも止める。
-   framer-motion 側は App の MotionConfig reducedMotion="user" が受け持つ */
+/* OS の「視差効果を減らす」設定では動きを止める */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
 }

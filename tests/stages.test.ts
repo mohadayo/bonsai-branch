@@ -8,7 +8,7 @@ import {
   revertBranch,
   squashMergeBranches,
 } from '../src/lib/dag';
-import { stages } from '../src/stages';
+import { stages, tiers } from '../src/stages';
 import type { BonsaiState, Stage } from '../src/types';
 
 type Op = 'merge' | 'rebase' | 'cherry-pick' | 'squash' | 'revert' | 'reset';
@@ -307,4 +307,32 @@ describe('s-18 — revert で機能がまるごと無効化される', () => {
     );
     expect(hasRevert).toBe(true);
   });
+});
+
+describe('お題の文', () => {
+  // 「マージコミット」は結果の名前で、答えの操作名ではないので除く
+  const OP_NAMES = /merge|マージ|rebase|リベース|cherry-?pick|チェリーピック|squash|スカッシュ|revert|リバート|reset|リセット/i;
+  const bare = (text: string): string => text.replaceAll('マージコミット', '');
+
+  for (const [i, stage] of stages.entries()) {
+    if (i < 6) continue;
+    it(`${i + 1} 問目 - 章・題名・依頼から操作名が分からない`, () => {
+      for (const text of [stage.chapter, stage.title, stage.description]) {
+        expect(bare(text)).not.toMatch(OP_NAMES);
+      }
+    });
+    it(`${i + 1} 問目 - 一段目のヒントも操作名を明かさない`, () => {
+      expect(bare(stage.idea)).not.toMatch(OP_NAMES);
+    });
+  }
+
+  it('ヒントは画面に無いことばを使わない', () => {
+    for (const stage of stages) {
+      expect(stage.idea + stage.hint).not.toMatch(/HEAD|モード|緑の節|#\d/);
+    }
+  });
+});
+
+it('棚の 3 段に、全問がちょうど収まる', () => {
+  expect(tiers.reduce((n, tier) => n + tier.size, 0)).toBe(stages.length);
 });

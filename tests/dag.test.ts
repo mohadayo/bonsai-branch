@@ -12,6 +12,7 @@ import {
   revertBranch,
   squashMergeBranches,
 } from '../src/lib/dag';
+import { stages } from '../src/stages';
 import type { BonsaiState } from '../src/types';
 
 function s(branches: { id: string; head: string }[], commits: { id: string; parents: string[]; branch: string }[]): BonsaiState {
@@ -27,6 +28,21 @@ describe('hashOf', () => {
     expect(hashOf('a1')).toMatch(/^[0-9a-f]{6}$/);
     expect(hashOf('a1')).toBe(hashOf('a1'));
     expect(hashOf('a1')).not.toBe(hashOf('a2'));
+  });
+
+  it('続けて作ったコミットどうしで番号が重ならない', () => {
+    // rebase は 1 手で何個もコミットを作り直す。番号が同じだと、別のコミットが
+    // 同じものに見えてしまう
+    const ids = [
+      ...Array.from({ length: 300 }, (_, i) => `c${1001 + i}`),
+      ...new Set(
+        stages.flatMap((st) => [
+          ...Object.keys(st.initial.commits),
+          ...Object.keys(st.goal.commits),
+        ]),
+      ),
+    ];
+    expect(new Set(ids.map(hashOf)).size).toBe(ids.length);
   });
 });
 
