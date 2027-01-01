@@ -899,9 +899,9 @@ button:disabled {
     font-size: 14px;
   }
   .sample-tag {
-    right: 10px;
-    bottom: 10px;
-    padding-inline: 14px;
+    right: 6px;
+    bottom: 6px;
+    padding-inline: 12px;
     font-size: 15px;
   }
 
@@ -1105,6 +1105,19 @@ button:disabled {
   }
   .op-icon {
     display: none;
+  }
+  /* 盤面が低いと枝の節に重なるので、見た目だけ小さくする。押せる広さは 44px のまま */
+  .sample-tag {
+    right: 4px;
+    bottom: 4px;
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .sample-tag::after {
+    content: '';
+    position: absolute;
+    inset: -12px -4px -4px;
   }
   .stand {
     min-height: 180px;
