@@ -11,6 +11,7 @@ import { useSize } from './useSize';
 import { matchesTarget } from '../lib/dag';
 import { centeredIn, fitMetrics, frameOf, type Metrics } from '../lib/layout';
 import { applyOp, opInfo, OPS, OP_GROUPS, type Mode } from '../lib/ops';
+import { headingSide } from '../lib/tree';
 import type { BonsaiState, MergeResult, Stage } from '../types';
 
 interface Step {
@@ -311,7 +312,11 @@ export function Play({
               onDrop={move}
             />
           )}
-          <span className="stand-label">いま</span>
+          {metrics && (
+            <span className={`stand-label at-${headingSide(stage.goal, metrics)}`}>
+              いま
+            </span>
+          )}
         </div>
 
         <div className="sample" ref={sampleRef}>
@@ -321,7 +326,11 @@ export function Play({
             ) : (
               <EmptyPot metrics={sampleMetrics} />
             ))}
-          {showSample && <span className="stand-label">見本</span>}
+          {showSample && sampleMetrics && (
+            <span className={`stand-label at-${headingSide(stage.goal, sampleMetrics)}`}>
+              見本
+            </span>
+          )}
         </div>
         <button
           type="button"

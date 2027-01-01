@@ -19,6 +19,8 @@ import {
 } from '../src/lib/layout';
 import {
   crownRects,
+  headingRect,
+  headingSide,
   labelsFor,
   tagWidth,
   tagY,
@@ -93,6 +95,47 @@ describe('layout — いまと見本は同じ大きさ', () => {
       expect(s.soilY + POT_DEPTH * s.scale).toBeLessThan(sample.height);
     }
   });
+});
+
+describe('「いま」「見本」の見出しに札と葉がかからない', () => {
+  const boards = [
+    ['PC', { width: 756, height: 420 }, { width: 466, height: 420 }],
+    ['低い PC', { width: 600, height: 320 }, { width: 370, height: 320 }],
+    ['大きい画面', { width: 810, height: 620 }, { width: 500, height: 620 }],
+    ['スマホ', { width: 362, height: 412 }, { width: 362, height: 412 }],
+    ['小さいスマホ', { width: 332, height: 260 }, { width: 332, height: 260 }],
+  ] as const;
+  for (const [name, board, sample] of boards) {
+    it(name, () => {
+      const hits: string[] = [];
+      for (const stage of stages) {
+        const frame = frameOf(stage.initial, stage.goal);
+        const m = fitMetrics(frame, board, sample);
+        for (const [where, at] of [
+          ['いま', m],
+          ['見本', centeredIn(m, frame, sample)],
+        ] as const) {
+          const h = headingRect(at, headingSide(stage.goal, at));
+          const pos = placeCommits(stage.goal, at);
+          for (const tip of tipsOf(stage.goal)) {
+            const p = pos[tip.commit]!;
+            const w = tagWidth(tip.branch);
+            const tag = {
+              x: p.x - w / 2,
+              y: p.y + tagY(at, tip.stack) - TAG_H / 2,
+              w,
+              h: TAG_H,
+            };
+            for (const r of [tag, ...crownRects(p, at.scale, false)]) {
+              if (r.x < h.x + h.w && h.x < r.x + r.w && r.y < h.y + h.h && h.y < r.y + r.h)
+                hits.push(`${stage.id} ${where} × ${tip.branch}`);
+            }
+          }
+        }
+      }
+      expect(hits).toEqual([]);
+    });
+  }
 });
 
 describe('wrapMessage', () => {

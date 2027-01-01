@@ -1,5 +1,13 @@
 import { computeGenerations } from './dag';
-import { placeLabels, type Label, type Metrics, type Obstacle, type Pos } from './layout';
+import {
+  placeCommits,
+  placeLabels,
+  type Label,
+  type Metrics,
+  type Obstacle,
+  type Pos,
+  type Rect,
+} from './layout';
 import { forkCurve, joinCurve } from './wood';
 import type { BonsaiState, Commit } from '../types';
 
@@ -108,6 +116,28 @@ export function tagWidth(name: string): number {
 /** 札の位置。同じ節に枝が重なったら、上へ積む */
 export function tagY(m: Metrics, stack: number): number {
   return -FOLIAGE_TOP * m.scale - 15 - stack * (TAG_H + 4);
+}
+
+/** 枠の隅に書く「いま」「見本」の範囲。styles.css の .stand-label と揃える */
+export function headingRect(m: Metrics, side: 'left' | 'right'): Rect {
+  const [w, h] = m.textSize < 14 ? [44, 32] : [52, 38];
+  return { x: side === 'left' ? 0 : m.width - w, y: 0, w, h };
+}
+
+/** 「いま」「見本」を書く側。ふだんは左、完成形の札が左上まで来る問題だけ右 */
+export function headingSide(goal: BonsaiState, m: Metrics): 'left' | 'right' {
+  const h = headingRect(m, 'left');
+  const placed = placeCommits(goal, m);
+  const covered = tipsOf(goal).some((tip) => {
+    const p = placed[tip.commit]!;
+    const w = tagWidth(tip.branch);
+    const y = p.y + tagY(m, tip.stack) - TAG_H / 2;
+    return [
+      { x: p.x - w / 2, y, w, h: TAG_H },
+      ...crownRects(p, m.scale, false),
+    ].some((r) => r.x < h.w && r.y < h.h);
+  });
+  return covered ? 'right' : 'left';
 }
 
 /** 葉の棚のおおよその範囲。低い棚は、文のない側に張り出す */

@@ -302,11 +302,17 @@ button:disabled {
 .stand-label {
   position: absolute;
   top: 14px;
-  left: 18px;
+  --inset: 18px;
   font-family: var(--display);
   font-weight: 600;
   font-size: 15px;
   color: var(--ink-2);
+}
+.stand-label.at-left {
+  left: var(--inset);
+}
+.stand-label.at-right {
+  right: var(--inset);
 }
 /* 盆栽展と同じく、鉢の横の卓上に札を立てる。開いても閉じても場所は変えない */
 .sample-tag {
@@ -779,7 +785,7 @@ button:disabled {
   }
   .stand-label {
     top: 9px;
-    left: 12px;
+    --inset: 12px;
     font-size: 14px;
   }
   .sample-tag {
