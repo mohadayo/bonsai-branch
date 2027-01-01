@@ -37,7 +37,7 @@ npm run typecheck
 npm run build
 ```
 
-React 19 + TypeScript + Vite。盤面は SVG、ドラッグは dnd-kit、アニメーションは framer-motion。git の DAG 操作は `src/lib/dag.ts` に依存なしで実装してあり、全ステージが BFS ソルバで解けることをテストが保証しています。
+React 19 + TypeScript + Vite。盤面は SVG で、ドラッグと動きはブラウザの標準機能だけで作っています。git の DAG 操作は `src/lib/dag.ts` に依存なしで実装してあり、全ステージが BFS ソルバで解けることをテストが保証しています。
 
 ## デプロイ
 

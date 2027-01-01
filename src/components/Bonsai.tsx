@@ -1,976 +1,507 @@
-import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
-import { computeGenerations, hashOf } from '../lib/dag';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactElement,
+} from 'react';
+import { hashOf } from '../lib/dag';
+import {
+  lineHeight,
+  placeCommits,
+  HASH_SIZE,
+  type Label,
+  type Metrics,
+  type Pos,
+} from '../lib/layout';
+import {
+  joinsOf,
+  labelsFor,
+  limbsOf,
+  rootOf,
+  tagWidth,
+  tagY,
+  tipsOf,
+  type Tip,
+} from '../lib/tree';
+import { branchShape, joinLine, trunkShape } from '../lib/wood';
+import { tonesOf, type Tones } from '../palette';
+import {
+  Blossom,
+  BLOSSOM_SPOTS,
+  Foliage,
+  Knot,
+  NameTag,
+  Pot,
+  Wood,
+  type Glaze,
+} from './art';
+import { useGrowth } from './useGrowth';
 import type { BonsaiState, Commit } from '../types';
 
-const MIN_ASPECT = 0.6; // 縦長制限（width / height）
-const MAX_ASPECT = 2.0; // 横長制限
+const NO_ORIGINS: Readonly<Record<string, string>> = {};
+/** 節の中心からこの距離までは、その枝を押した・重ねたとみなす */
+const HIT_R = 44;
 
-const COL_W = 140;
-const ROW_H_DEFAULT = 70;
-const ROW_H_MIN = 48;
-const MAX_TRUNK_HEIGHT = 220;
-const PAD_X = 80;
-const PAD_X_RIGHT = 180;
-// HEAD 旗は節の 40 上に立ち、その上に枝名が乗る (font-size 8)。
-// 最上段の節の上にこれが収まるだけの余白が要る
-const PAD_TOP = 58;
-const PAD_BOTTOM = 64;
-const NODE_R = 13;
-// Pot の影の楕円がいちばん外側。鉢を viewBox 内に収める判定に使う
-const POT_HALF_W = 52;
-
-interface Pos {
-  x: number;
-  y: number;
-}
-interface LayoutResult {
-  width: number;
-  height: number;
-  positions: Record<string, Pos>;
-  potCenterX: number;
-  potY: number;
-  offsetX: number;
-  padX: number;
-}
-
-function layout(
-  state: BonsaiState,
-  containerAspect: number | null,
-  isMobile: boolean,
-  isDecorative: boolean,
-): LayoutResult {
-  // モバイルでは左右パディングを詰めて、 縦長コンテナでも上下に余白が出すぎないようにする。
-  // padXRight はコミットメッセージ (例: "ログインフォーム追加" = 約 120px) が右端で
-  // 見切れない長さを確保する。 NODE_R(13) + 10 + 文字幅 = 約 145px なので 150 を採用。
-  const padX = isMobile ? 36 : PAD_X;
-  // ホームの飾り木だけは右の逃げが要らない。確保したままだと枝の列が左に寄る。
-  // 「いま」と「目標」の盤面では詰めない: naturalW が変わると同じ幅の枠に
-  // 別スケールで描かれてしまい、形を見比べるという遊びが成立しなくなる
-  const padXRight = isDecorative ? padX : isMobile ? 150 : PAD_X_RIGHT;
-
-  const generations = computeGenerations(state);
-  const branchIndex: Record<string, number> = {};
-  state.branchOrder.forEach((id, i) => {
-    branchIndex[id] = i;
-  });
-  let maxGen = 0;
-  for (const c of Object.values(state.commits)) {
-    const g = generations[c.id] ?? 0;
-    if (g > maxGen) maxGen = g;
-  }
-  const rowH =
-    maxGen > 0
-      ? Math.max(ROW_H_MIN, Math.min(ROW_H_DEFAULT, MAX_TRUNK_HEIGHT / maxGen))
-      : ROW_H_DEFAULT;
-  const positions: Record<string, Pos> = {};
-  for (const c of Object.values(state.commits)) {
-    const g = generations[c.id] ?? 0;
-    const bi = branchIndex[c.branch] ?? 0;
-    positions[c.id] = {
-      x: padX + bi * COL_W,
-      y: PAD_TOP + (maxGen - g) * rowH,
-    };
-  }
-  const branchCount = Math.max(1, state.branchOrder.length);
-  const naturalW = padX + padXRight + (branchCount - 1) * COL_W;
-  const naturalH = PAD_TOP + maxGen * rowH + PAD_BOTTOM;
-
-  // コンテナのアスペクトに viewBox を合わせて、中身を中央寄せで配置
-  let width = naturalW;
-  let height = naturalH;
-  if (containerAspect !== null && Number.isFinite(containerAspect)) {
-    const aspect = Math.max(MIN_ASPECT, Math.min(MAX_ASPECT, containerAspect));
-    const naturalAspect = naturalW / naturalH;
-    if (aspect > naturalAspect) {
-      // コンテナが横長 → viewBox 幅を伸ばす
-      width = naturalH * aspect;
-    } else {
-      // コンテナが縦長 → viewBox 高さを伸ばす
-      height = naturalW / aspect;
-    }
-  }
-  // 中身 (commit dot 列 + 右側のコミットメッセージ枠) を含めて中央寄せする。
-  // モバイルで commit dot 列だけを viewBox 中央に置くと、 メッセージ表示用の右余白が
-  // viewBox 外にはみ出して文字が切れるため、 desktop と同じく naturalW 全体で中央寄せ。
-  const offsetX = (width - naturalW) / 2;
-  const offsetY = (height - naturalH) / 2;
-  for (const id of Object.keys(positions)) {
-    const p = positions[id]!;
-    positions[id] = { x: p.x + offsetX, y: p.y + offsetY };
-  }
-  // 鉢は幹が立ち上がる位置の真下に置く。viewBox の中央に固定すると、
-  // 枝の列が左寄りのときに木と鉢がずれて浮いて見える。
-  // ただし padX (モバイルは 36) は鉢の半幅より小さいので、そのまま置くと
-  // 鉢の左側が viewBox の外に出る。左右とも内側に収まる位置へ寄せる
-  // 幹は「根 (parents が空の commit) を持つ枝」。branchOrder の先頭とは限らない
-  const rootCommit = Object.values(state.commits).find(
-    (c) => c.parents.length === 0,
-  );
-  const rootBranch = rootCommit?.branch ?? state.branchOrder[0];
-  const rootX =
-    rootBranch !== undefined
-      ? padX + (branchIndex[rootBranch] ?? 0) * COL_W + offsetX
-      : width / 2;
-  const potCenterX = Math.min(
-    Math.max(rootX, POT_HALF_W),
-    Math.max(width - POT_HALF_W, POT_HALF_W),
-  );
-  const potY = height - 56;
-  return { width, height, positions, potCenterX, potY, offsetX, padX };
-}
-
-function Pot({ cx, cy }: { cx: number; cy: number }): ReactElement {
-  // 主役は木なので、鉢は幅も高さも控えめにして色の主張も抑える
-  return (
-    <g transform={`translate(${cx}, ${cy})`}>
-      <ellipse cx={0} cy={23} rx={52} ry={5} fill="rgba(35, 42, 43, 0.14)" />
-      <path
-        d="M -46 0 L 46 0 L 37 20 Q 37 24 32 24 L -32 24 Q -37 24 -37 20 Z"
-        fill="#7a563c"
-      />
-      <ellipse cx={0} cy={0} rx={46} ry={5.5} fill="#5a4028" />
-      <ellipse cx={0} cy={-1} rx={42} ry={4} fill="#40301f" />
-    </g>
-  );
-}
-
-function curvyPath(a: Pos, b: Pos, sway: number): string {
-  const mx = (a.x + b.x) / 2 + sway;
-  const my = (a.y + b.y) / 2;
-  return `M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`;
-}
-
-function Edges({
-  state,
-  positions,
-}: {
-  state: BonsaiState;
-  positions: Record<string, Pos>;
-}): ReactElement {
-  const elems: ReactElement[] = [];
-  for (const c of Object.values(state.commits)) {
-    const cp = positions[c.id];
-    if (!cp) continue;
-    for (let pi = 0; pi < c.parents.length; pi++) {
-      const pid = c.parents[pi]!;
-      const pp = positions[pid];
-      if (!pp) continue;
-      const branchColor = state.branches[c.branch]?.color ?? '#7a5e3a';
-      const parentBranch = state.commits[pid]?.branch;
-      const isCrossBranch = parentBranch !== c.branch;
-      const isMerge = c.parents.length > 1;
-      const sway = pi === 0 ? 0 : 10;
-      const d = curvyPath(cp, pp, sway);
-      // 枝は影と本体の 2 枚だけで描く。木目やハイライトを重ねると、
-      // 節と枝のどちらを見ればいいのか分からなくなる
-      elems.push(
-        <path
-          key={`${c.id}-${pid}-shadow`}
-          d={d}
-          stroke="rgba(35, 42, 43, 0.14)"
-          strokeWidth={isCrossBranch ? 4 : 6}
-          fill="none"
-          strokeLinecap="round"
-          transform="translate(1, 1.4)"
-        />,
-      );
-      elems.push(
-        <path
-          key={`${c.id}-${pid}`}
-          d={d}
-          stroke={isCrossBranch && isMerge ? '#9a8878' : branchColor}
-          strokeWidth={isCrossBranch ? 3.5 : 5.5}
-          fill="none"
-          strokeLinecap="round"
-        />,
-      );
-    }
-  }
-  return <>{elems}</>;
-}
-
-function Leaves({
-  pos,
-  color,
-}: {
-  pos: Pos;
-  color: string;
-}): ReactElement {
-  return (
-    <g transform={`translate(${pos.x}, ${pos.y})`} pointerEvents="none">
-      <ellipse
-        cx={-15}
-        cy={-12}
-        rx={9}
-        ry={4.5}
-        fill={color}
-        opacity={0.55}
-        transform="rotate(-32 -15 -12)"
-      />
-      <ellipse
-        cx={14}
-        cy={-14}
-        rx={9}
-        ry={4.5}
-        fill={color}
-        opacity={0.55}
-        transform="rotate(28 14 -14)"
-      />
-      <ellipse
-        cx={2}
-        cy={-22}
-        rx={7}
-        ry={3.5}
-        fill={color}
-        opacity={0.4}
-      />
-    </g>
-  );
-}
-
-function HeadFlag({
-  pos,
-  color,
-  branchName,
-}: {
-  pos: Pos;
-  color: string;
-  branchName: string;
-}): ReactElement {
-  const flagW = 38;
-  const flagH = 14;
-  return (
-    <g
-      transform={`translate(${pos.x + 22}, ${pos.y - 40})`}
-      pointerEvents="none"
-    >
-      <line
-        x1={0}
-        y1={0}
-        x2={0}
-        y2={flagH + 8}
-        stroke="#3a2417"
-        strokeWidth={1.3}
-        strokeLinecap="round"
-      />
-      <path
-        d={`M 0 -1 L ${flagW} 3 L ${flagW - 8} ${flagH / 2} L ${flagW} ${flagH - 1} L 0 ${flagH - 2} Z`}
-        fill={color}
-        stroke="#3a2417"
-        strokeWidth={0.8}
-      />
-      <text
-        x={flagW / 2 - 4}
-        y={flagH / 2 + 2.5}
-        fontSize={6.5}
-        fill="#fff"
-        fontFamily="'JetBrains Mono', monospace"
-        fontWeight={700}
-        letterSpacing={0.5}
-        textAnchor="middle"
-      >
-        HEAD
-      </text>
-      <text
-        x={2}
-        y={-3}
-        fontSize={8}
-        fill="#3a2417"
-        fontFamily="'JetBrains Mono', monospace"
-        opacity={0.75}
-      >
-        {branchName}
-      </text>
-    </g>
-  );
-}
-
-function DropTarget({
-  branchId,
-  pos,
-  color,
-  invalid,
-  enabled,
-}: {
-  branchId: string;
-  pos: Pos;
-  color: string;
-  invalid: boolean;
-  enabled: boolean;
-}): ReactElement | null {
-  const { setNodeRef, isOver } = useDroppable({
-    id: `tip-${branchId}-drop`,
-    data: { branchId },
-    disabled: !enabled,
-  });
-  if (!enabled) return null;
-  const hit = NODE_R + 30;
-  return (
-    <g transform={`translate(${pos.x}, ${pos.y})`} style={{ pointerEvents: 'none' }}>
-      <rect
-        ref={setNodeRef as unknown as React.Ref<SVGRectElement>}
-        x={-hit}
-        y={-hit}
-        width={hit * 2}
-        height={hit * 2}
-        fill="transparent"
-      />
-      <AnimatePresence>
-        {isOver && !invalid && (
-          <>
-            <motion.circle
-              r={NODE_R + 18}
-              fill={color}
-              opacity={0.22}
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 0.22 }}
-              exit={{ opacity: 0 }}
-              style={{ pointerEvents: 'none' }}
-            />
-            <motion.circle
-              r={NODE_R + 12}
-              fill="none"
-              stroke={color}
-              strokeWidth={2}
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{ pointerEvents: 'none' }}
-            />
-          </>
-        )}
-        {isOver && invalid && (
-          <motion.g
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            style={{ pointerEvents: 'none' }}
-          >
-            <circle
-              r={NODE_R + 14}
-              fill="none"
-              stroke="#9a4a4a"
-              strokeWidth={2}
-              strokeDasharray="3 3"
-            />
-          </motion.g>
-        )}
-      </AnimatePresence>
-    </g>
-  );
-}
-
-interface CommitVisualProps {
-  commit: Commit;
-  color: string;
-  isHead: boolean;
-  isPulse: boolean;
-  showMessage: boolean;
-  idScope: string;
-  isPicked?: boolean;
-  isFocused?: boolean;
-}
-
-function CommitVisual({
-  commit,
-  color,
-  isHead,
-  isPulse,
-  showMessage,
-  idScope,
-  isPicked = false,
-  isFocused = false,
-}: CommitVisualProps): ReactElement {
-  const isMerge = commit.parents.length > 1;
-  const hash = hashOf(commit.id);
-  const gradId = `node-grad-${idScope}-${commit.id}`;
-  return (
-    <>
-      <defs>
-        <radialGradient id={gradId} cx="35%" cy="30%" r="80%">
-          <stop offset="0%" stopColor="#fff5e8" stopOpacity={0.9} />
-          <stop offset="40%" stopColor={color} />
-          <stop offset="100%" stopColor={color} stopOpacity={0.85} />
-        </radialGradient>
-      </defs>
-      {isHead && isPulse && (
-        <>
-          <motion.circle
-            r={NODE_R + 6}
-            fill="none"
-            stroke={color}
-            strokeWidth={1.8}
-            initial={{ opacity: 0.6, scale: 1 }}
-            animate={{ opacity: [0.55, 0.1, 0.55], scale: [1, 1.45, 1] }}
-            transition={{
-              duration: 2.2,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
-          />
-          <motion.circle
-            r={NODE_R + 6}
-            fill={color}
-            opacity={0.18}
-            animate={{ opacity: [0.18, 0.32, 0.18] }}
-            transition={{
-              duration: 2.2,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
-          />
-        </>
-      )}
-      <ellipse
-        cx={0}
-        cy={NODE_R + 1}
-        rx={NODE_R - 1}
-        ry={2}
-        fill="rgba(0,0,0,0.28)"
-      />
-      <circle
-        r={NODE_R}
-        fill={`url(#${gradId})`}
-        stroke={isMerge ? '#fff5e8' : '#1a1208'}
-        strokeWidth={isMerge ? 1.6 : 1.2}
-      />
-      {/* キーボードでフォーカスしている節。フォーカス自体は画面外の
-          ボタンにあるので、現在地はここで見せる */}
-      {isFocused && (
-        <circle
-          r={NODE_R + 11}
-          fill="none"
-          stroke="#2f5266"
-          strokeWidth={2}
-        />
-      )}
-      {/* 選んである節。次に選んだ枝との間で操作が起きる */}
-      {isPicked && (
-        <circle
-          r={NODE_R + 7}
-          fill="none"
-          stroke={color}
-          strokeWidth={2.4}
-          strokeDasharray="4 3"
-        />
-      )}
-      {isMerge && (
-        <circle
-          r={3}
-          fill="rgba(255, 245, 230, 0.85)"
-          stroke="#3a2010"
-          strokeWidth={0.6}
-        />
-      )}
-      {showMessage && (
-        <g transform={`translate(${NODE_R + 10}, 0)`} pointerEvents="none">
-          <text
-            y={-2}
-            fontSize={11.5}
-            fill="#3a2c1a"
-            fontFamily="'Zen Kaku Gothic New', system-ui, sans-serif"
-            fontWeight={500}
-          >
-            {commit.message ?? ''}
-          </text>
-          <text
-            y={11}
-            fontSize={9}
-            fill="#9b8d6f"
-            fontFamily="'JetBrains Mono', monospace"
-            letterSpacing={0.5}
-          >
-            {hash}
-          </text>
-        </g>
-      )}
-    </>
-  );
-}
-
-interface CommitDotProps {
-  commit: Commit;
-  pos: Pos;
-  color: string;
-  isHead: boolean;
-  draggable: boolean;
-  showMessage: boolean;
-  idScope: string;
-  isPicked?: boolean;
-  isFocused?: boolean;
-  onPick?: (branchId: string) => void;
-}
-
-function StaticCommitDot({
-  commit,
-  pos,
-  color,
-  isHead,
-  showMessage,
-  idScope,
-}: Omit<CommitDotProps, 'draggable'>): ReactElement {
-  return (
-    <g transform={`translate(${pos.x}, ${pos.y})`}>
-      <CommitVisual
-        commit={commit}
-        color={color}
-        isHead={isHead}
-        isPulse={false}
-        showMessage={showMessage}
-        idScope={idScope}
-      />
-    </g>
-  );
-}
-
-function DraggableCommitDot({
-  commit,
-  pos,
-  color,
-  isHead,
-  showMessage,
-  idScope,
-  isPicked = false,
-  isFocused = false,
-  onPick,
-}: Omit<CommitDotProps, 'draggable'>): ReactElement {
-  const { setNodeRef, listeners, transform, isDragging } = useDraggable({
-    id: `tip-${commit.branch}`,
-  });
-  const dx = transform?.x ?? 0;
-  const dy = transform?.y ?? 0;
-
-  // ドラッグの直後にブラウザが click を続けて出すことがある。そのまま拾うと
-  // 落とした先の枝が選ばれたまま残るので食べる。ただし残しっぱなしにすると、
-  // 盤面の外で離した (click が来ない) あとの正当なクリックまで 1 回無視して
-  // しまうため、ドラッグ終了からごく短い間だけ有効にする
-  const justDragged = useRef(false);
-  useEffect(() => {
-    if (isDragging) {
-      justDragged.current = true;
-      return;
-    }
-    const t = window.setTimeout(() => {
-      justDragged.current = false;
-    }, 250);
-    return () => window.clearTimeout(t);
-  }, [isDragging]);
-
-  return (
-    <g
-      ref={setNodeRef as unknown as React.Ref<SVGGElement>}
-      transform={`translate(${pos.x + dx}, ${pos.y + dy})`}
-      style={{
-        cursor: isDragging ? 'grabbing' : 'pointer',
-        touchAction: 'none',
-      }}
-      {...listeners}
-      // ここはポインタ専用。キーボードと支援技術は盤面の外にある
-      // 本物の <button> (App 側の分岐ボタン) から同じ onPick に入る。
-      // SVG 内の g に role や tabindex を持たせても、支援技術に届くかは
-      // 環境依存だったため、入口を HTML に一本化した
-      onClick={() => {
-        if (justDragged.current) {
-          justDragged.current = false;
-          return;
+/** 節・葉・札を含む、その枝の先を指せる範囲 */
+function zoneOf(tip: Tip, name: string, head: Pos, m: Metrics): {
+  tag: { x: number; y: number; w: number; h: number };
+  body: { x: number; y: number; w: number; h: number } | null;
+} {
+  const off = tagY(m, tip.stack);
+  const w = Math.max(HIT_R * 2, tagWidth(name) + 12);
+  const tag = { x: head.x - w / 2, y: head.y + off - 12.5, w, h: 25 };
+  const top = head.y + tagY(m, 0) + 12.5;
+  return {
+    tag,
+    body: tip.owner
+      ? {
+          x: head.x - HIT_R,
+          y: top,
+          w: HIT_R * 2,
+          h: head.y + 30 - top,
         }
-        onPick?.(commit.branch);
-      }}
-      aria-hidden="true"
-    >
-      <CommitVisual
-        commit={commit}
-        color={color}
-        isHead={isHead}
-        isPulse={isHead}
-        showMessage={showMessage}
-        idScope={idScope}
-        isPicked={isPicked}
-        isFocused={isFocused}
-      />
-    </g>
-  );
+      : null,
+  };
 }
 
-function CommitDot(props: CommitDotProps): ReactElement {
-  if (props.draggable) {
-    const { draggable: _ignored, ...rest } = props;
-    return <DraggableCommitDot {...rest} />;
-  }
-  const { draggable: _ignored, ...rest } = props;
-  return <StaticCommitDot {...rest} />;
+function inside(r: { x: number; y: number; w: number; h: number }, p: Pos): boolean {
+  return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 }
 
-function Bloom({ at, small = false }: { at: Pos; small?: boolean }): ReactElement {
-  const petalCount = 6;
-  const petalColors = ['#f7c5d4', '#f9b3c5', '#fbd9e2', '#fdeaef'];
-  // 進捗の花はいくつも並ぶ。節 (半径 13) を埋めてしまうと枝の色が読めなくなるので、
-  // 花弁は節の外側に置き、中心の芯も描かない
-  const petalRx = small ? 5 : 8;
-  const petalRy = small ? 3.4 : 5.5;
+function Message({
+  commit,
+  label,
+  m,
+}: {
+  commit: Commit;
+  label: Label;
+  m: Metrics;
+}): ReactElement {
+  const lineH = lineHeight(m);
+  const rows = label.lines.length + (label.hash ? 1 : 0);
+  const top = -((rows - 1) * lineH) / 2 + m.textSize * 0.36;
+  const left = label.side === 'left';
   return (
-    <g transform={`translate(${at.x}, ${at.y})`} pointerEvents="none">
-      {Array.from({ length: petalCount }).map((_, i) => {
-        const baseAngle = (i / petalCount) * Math.PI * 2 - Math.PI / 2;
-        const distance = small ? 17 : 18;
-        const cx = Math.cos(baseAngle) * distance;
-        const cy = Math.sin(baseAngle) * distance;
-        return (
-          <motion.g
-            key={i}
-            initial={{ scale: 0, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{
-              duration: 0.45,
-              delay: i * 0.07,
-              type: 'spring',
-              stiffness: 220,
-              damping: 16,
-            }}
-          >
-            <ellipse
-              cx={cx}
-              cy={cy}
-              rx={petalRx}
-              ry={petalRy}
-              fill={petalColors[i % petalColors.length]!}
-              stroke="#d97a91"
-              strokeWidth={0.7}
-              transform={`rotate(${(baseAngle * 180) / Math.PI + 90}, ${cx}, ${cy})`}
-            />
-          </motion.g>
-        );
-      })}
-      {!small && (
-        <motion.circle
-          r={4.5}
-          fill="#fff3b8"
-          stroke="#d4a04a"
-          strokeWidth={0.8}
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ duration: 0.4, delay: 0.35 }}
-        />
+    <g
+      transform={`translate(${left ? -m.textGap : m.textGap}, 0)`}
+      textAnchor={left ? 'end' : 'start'}
+      pointerEvents="none"
+      className="msg"
+    >
+      {label.lines.map((line, i) => (
+        <text key={i} y={top + i * lineH} className="msg-text" fontSize={m.textSize}>
+          {line}
+        </text>
+      ))}
+      {label.hash && (
+        <text
+          y={top + label.lines.length * lineH}
+          className="msg-hash"
+          fontSize={HASH_SIZE}
+        >
+          {hashOf(commit.id)}
+        </text>
       )}
     </g>
   );
 }
 
-function BlossomBurst({ at }: { at: Pos }): ReactElement {
-  const petalCount = 14;
-  return (
-    <g transform={`translate(${at.x}, ${at.y})`} pointerEvents="none">
-      {Array.from({ length: petalCount }).map((_, i) => {
-        const angle = (i / petalCount) * Math.PI * 2;
-        const distance = 44 + (i % 3) * 8;
-        const dx = Math.cos(angle) * distance;
-        const dy = Math.sin(angle) * distance - 8;
-        const colors = ['#f7c5d4', '#f9b3c5', '#fbd9e2', '#fdeaef'];
-        const color = colors[i % colors.length]!;
-        return (
-          <motion.circle
-            key={i}
-            r={3.6}
-            fill={color}
-            stroke="#d97a91"
-            strokeWidth={0.5}
-            initial={{ x: 0, y: 0, opacity: 1, scale: 0.3 }}
-            animate={{
-              x: dx,
-              y: dy,
-              opacity: 0,
-              scale: 1.3,
-            }}
-            transition={{ duration: 1.6, ease: 'easeOut' }}
-          />
-        );
-      })}
-      <motion.circle
-        r={NODE_R + 4}
-        fill="#fff3e6"
-        initial={{ opacity: 0.85, scale: 0.6 }}
-        animate={{ opacity: 0, scale: 2.4 }}
-        transition={{ duration: 1.0, ease: 'easeOut' }}
-      />
-    </g>
-  );
+export interface DragInfo {
+  readonly source: string;
+  readonly over: string | null;
+}
+
+export interface BonsaiProps {
+  state: BonsaiState;
+  metrics: Metrics;
+  label: string;
+  showMessages?: boolean;
+  /** 新しいコミット → もとのコミット */
+  origins?: Readonly<Record<string, string>>;
+  /** 操作したらこうなる、の下見。今の木に重ねてうすく描く */
+  preview?: BonsaiState | null;
+  glaze?: Glaze;
+  /** 枝先ごとに咲かせる花の数 */
+  blossoms?: Readonly<Record<string, number>>;
+  blooming?: boolean;
+  interactive?: boolean;
+  picked?: string | null;
+  focused?: string | null;
+  /** 重ねても成り立たない相手 */
+  refused?: string | null;
+  onPick?: (branch: string) => void;
+  onHover?: (branch: string | null) => void;
+  onDrag?: (info: DragInfo | null) => void;
+  onDrop?: (source: string, target: string) => void;
 }
 
 export function Bonsai({
   state,
+  metrics: m,
+  label,
+  showMessages = false,
+  origins = NO_ORIGINS,
+  preview = null,
+  glaze,
+  blossoms,
+  blooming = false,
   interactive = false,
-  recentMergeId = null,
-  invalidDropBranchIds,
-  pickedBranchId = null,
-  focusedBranchId = null,
+  picked = null,
+  focused = null,
+  refused = null,
   onPick,
-  containerAspect = null,
-  bloomAll = false,
-  bloomCount = 0,
-  isMobile = false,
-  solved = false,
-  bare = false,
-}: {
-  state: BonsaiState;
-  interactive?: boolean;
-  recentMergeId?: string | null;
-  invalidDropBranchIds?: ReadonlySet<string>;
-  /** 選んである枝。次に別の枝を選ぶと操作が起きる（ドラッグの代わり） */
-  pickedBranchId?: string | null;
-  /** 画面外の分岐ボタンにフォーカスがある枝。節にリングを出して現在地を見せる */
-  focusedBranchId?: string | null;
-  onPick?: (branchId: string) => void;
-  containerAspect?: number | null;
-  bloomAll?: boolean;
-  /** 根に近いほうから数えて、いくつの節に花を咲かせるか（ホームの飾り木で進捗を表す） */
-  bloomCount?: number;
-  isMobile?: boolean;
-  solved?: boolean;
-  /** 和紙の下地を描かない。呼び出し側が自前の背景を持つ場合に使う（ホームの飾り） */
-  bare?: boolean;
-}): ReactElement {
-  const lay = useMemo(
-    () => layout(state, containerAspect, isMobile, bare),
-    [state, containerAspect, isMobile, bare],
-  );
-  const generations = useMemo(() => computeGenerations(state), [state]);
-  const heads = useMemo(
-    () => new Set(Object.values(state.branches).map((b) => b.head)),
-    [state],
-  );
-  const idScope = interactive ? 'a' : 'g';
-  const paperId = `paper-light-${idScope}`;
+  onHover,
+  onDrag,
+  onDrop,
+}: BonsaiProps): ReactElement {
+  const placed = useMemo(() => placeCommits(state, m), [state, m]);
+  const growth = useGrowth(state, placed, m, origins);
+  const limbs = useMemo(() => limbsOf(state), [state]);
+  const joins = useMemo(() => joinsOf(state), [state]);
+  const tips = useMemo(() => tipsOf(state), [state]);
+  const labels = useMemo(() => labelsFor(state, m, placed), [state, m, placed]);
+  const root = rootOf(state);
+  const tonesFor = (branch: string): Tones => tonesOf(state.branches[branch]?.color);
+  const nameOf = (branch: string): string => state.branches[branch]?.name ?? branch;
+
+  // ---- つかむ・押す ----
+  const svgRef = useRef<SVGSVGElement>(null);
+  const press = useRef<{
+    id: number;
+    source: string;
+    startX: number;
+    startY: number;
+    slop: number;
+    dragging: boolean;
+  } | null>(null);
+  const [drag, setDrag] = useState<(DragInfo & { at: Pos; touch: boolean }) | null>(null);
+
+  function endPress(): void {
+    press.current = null;
+    setDrag(null);
+    onDrag?.(null);
+  }
+
+  // つかんでいる間に盤面が変わったら（キーで一手戻したとき等）、つかんだ枝を放す
+  useEffect(() => {
+    if (press.current) endPress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, interactive]);
+
+  function pointAt(e: PointerEvent): Pos {
+    const r = svgRef.current!.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / r.width) * m.width,
+      y: ((e.clientY - r.top) / r.height) * m.height,
+    };
+  }
+
+  function branchAt(p: Pos): string | null {
+    let best: string | null = null;
+    let bestD = Infinity;
+    for (const tip of tips) {
+      // 伸びている途中なら、いま見えている位置でも押せるようにする
+      for (const head of [placed[tip.commit], growth.heads[tip.branch]]) {
+        if (!head) continue;
+        const zone = zoneOf(tip, nameOf(tip.branch), head, m);
+        if (inside(zone.tag, p)) return tip.branch;
+        if (!zone.body) continue;
+        const d = Math.hypot(p.x - head.x, p.y - head.y);
+        if ((inside(zone.body, p) || d <= HIT_R) && d < bestD) {
+          best = tip.branch;
+          bestD = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  function handleDown(e: PointerEvent<SVGSVGElement>): void {
+    if (!interactive || e.button !== 0 || !e.isPrimary) return;
+    const source = branchAt(pointAt(e));
+    if (!source) return;
+    // 画面の外で放しても、放したことが必ずここに届く
+    svgRef.current?.setPointerCapture(e.pointerId);
+    press.current = {
+      id: e.pointerId,
+      source,
+      startX: e.clientX,
+      startY: e.clientY,
+      slop: e.pointerType === 'mouse' ? 4 : 9,
+      dragging: false,
+    };
+  }
+
+  function handleMove(e: PointerEvent<SVGSVGElement>): void {
+    if (!interactive) return;
+    const p = press.current;
+    const at = pointAt(e);
+    if (!p) {
+      if (e.pointerType === 'mouse') onHover?.(branchAt(at));
+      return;
+    }
+    if (e.pointerId !== p.id) return;
+    if (!p.dragging) {
+      if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < p.slop) return;
+      p.dragging = true;
+    }
+    const found = branchAt(at);
+    const over = found === p.source ? null : found;
+    setDrag({ source: p.source, over, at, touch: e.pointerType !== 'mouse' });
+    onDrag?.({ source: p.source, over });
+  }
+
+  function handleUp(e: PointerEvent<SVGSVGElement>): void {
+    const p = press.current;
+    if (!p || e.pointerId !== p.id) return;
+    const at = branchAt(pointAt(e));
+    endPress();
+    // 少しずれても、同じ枝の上で放したなら「押した」とみなす
+    if (!p.dragging || at === p.source) onPick?.(p.source);
+    else if (at) onDrop?.(p.source, at);
+  }
+
+  // ---- 下見 ----
+  const ghost = useMemo(() => {
+    if (!preview) return null;
+    const pos = placeCommits(preview, m);
+    const added = Object.values(preview.commits).filter((c) => !state.commits[c.id]);
+    const gone = new Set(
+      Object.keys(state.commits).filter((id) => !preview.commits[id]),
+    );
+    const movedTips = tipsOf(preview).filter(
+      (t) => preview.branches[t.branch]?.head !== state.branches[t.branch]?.head,
+    );
+    return { pos, added, gone, movedTips, labels: labelsFor(preview, m, pos).labels };
+  }, [preview, state, m]);
+
+  const fading = (ids: ReadonlyArray<string>): boolean =>
+    ghost !== null && ids.every((id) => ghost.gone.has(id));
+  const flipped = (branch: string): boolean => labels.flips.has(branch);
+
+  const rootPos = root ? growth.wood[root.id] : undefined;
 
   return (
     <svg
-      viewBox={`0 0 ${lay.width} ${lay.height}`}
-      preserveAspectRatio="xMidYMid meet"
-      style={{ display: 'block', width: '100%', height: '100%' }}
+      ref={svgRef}
+      className={`bonsai${interactive ? ' bonsai-live' : ''}${drag ? ' bonsai-dragging' : ''}`}
+      viewBox={`0 0 ${m.width} ${m.height}`}
       role={interactive ? 'group' : 'img'}
-      aria-label={interactive ? '盆栽の盤面。枝の先を選んで操作する' : '盆栽'}
+      aria-label={label}
+      onPointerDown={handleDown}
+      onPointerMove={handleMove}
+      onPointerUp={handleUp}
+      onPointerCancel={endPress}
+      onLostPointerCapture={() => {
+        if (press.current) endPress();
+      }}
+      onPointerLeave={() => onHover?.(null)}
     >
-      <defs>
-        <radialGradient id={paperId} cx="50%" cy="32%" r="82%">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="100%" stopColor="#e9f0ec" />
-        </radialGradient>
-      </defs>
-      {!bare && (
-        <rect
-          x={0}
-          y={0}
-          width={lay.width}
-          height={lay.height}
-          fill={`url(#${paperId})`}
-          rx={6}
-        />
+      {/* 脇枝 → 幹の順。幹を上に重ねると、枝の付け根がきれいに隠れる */}
+      {limbs
+        .slice()
+        .sort((a, b) => Number(a.from === null) - Number(b.from === null))
+        .map((limb) => {
+          const nodes = limb.commits
+            .map((id) => growth.wood[id])
+            .filter((p): p is Pos => p !== undefined);
+          if (nodes.length === 0) return null;
+          const from = limb.from
+            ? (growth.forks[limb.commits[0]!] ?? growth.wood[limb.from])
+            : null;
+          const shape = from
+            ? branchShape(from, nodes, m.scale)
+            : trunkShape(
+                { x: nodes[0]!.x - 3 * m.scale, y: m.soilY + 2 },
+                nodes,
+                m.scale,
+              );
+          return (
+            <g key={limb.key} opacity={fading(limb.commits) ? 0.22 : 1}>
+              <Wood shape={shape} tones={tonesFor(limb.branch)} />
+            </g>
+          );
+        })}
+
+      {joins.map((j) => {
+        const from = growth.wood[j.from];
+        const to = growth.wood[j.to];
+        if (!from || !to) return null;
+        return (
+          <path
+            key={j.key}
+            d={joinLine(from, to)}
+            className="join"
+            stroke={tonesFor(j.fromBranch).woodLight}
+            strokeWidth={4.5 * m.scale}
+          />
+        );
+      })}
+
+      {rootPos && (
+        <Pot x={rootPos.x} y={m.soilY} scale={m.scale} glaze={glaze} />
       )}
 
-      {state.branchOrder.map((bid, i) => {
-        const x = lay.padX + i * COL_W + lay.offsetX;
-        return (
-          <line
-            key={`guide-${bid}`}
-            x1={x}
-            y1={PAD_TOP - 24}
-            x2={x}
-            y2={lay.height - PAD_BOTTOM + 12}
-            stroke={state.branches[bid]?.color ?? '#aaa'}
-            strokeWidth={0.6}
-            strokeDasharray="2 5"
-            opacity={0.18}
-          />
-        );
-      })}
-
-      <Pot cx={lay.potCenterX} cy={lay.potY} />
-
-      {state.branchOrder.map((bid) => {
-        const branch = state.branches[bid];
-        if (!branch) return null;
-        const branchCommits = Object.values(state.commits).filter(
-          (c) => c.branch === bid,
-        );
-        if (branchCommits.length === 0) return null;
-        let lowest = branchCommits[0]!;
-        let lowestGen = generations[lowest.id] ?? 0;
-        for (const c of branchCommits) {
-          const g = generations[c.id] ?? 0;
-          if (g < lowestGen) {
-            lowest = c;
-            lowestGen = g;
-          }
-        }
-        const lowestPos = lay.positions[lowest.id];
-        if (!lowestPos) return null;
-        // 根を持つ枝が幹。branchOrder の何番目かは問わない
-        if (lowest.parents.length === 0) {
+      {tips
+        .filter((t) => t.owner)
+        .map((t) => {
+          const p = growth.heads[t.branch];
+          if (!p) return null;
+          const count = blooming ? BLOSSOM_SPOTS.length : (blossoms?.[t.branch] ?? 0);
           return (
-            <path
-              key={`trunk-${bid}`}
-              d={`M ${lay.potCenterX} ${lay.potY - 6} Q ${(lay.potCenterX + lowestPos.x) / 2 + 8} ${(lay.potY + lowestPos.y) / 2} ${lowestPos.x} ${lowestPos.y}`}
-              stroke={branch.color}
-              strokeWidth={7}
-              fill="none"
-              strokeLinecap="round"
-            />
-          );
-        }
-        return null;
-      })}
-
-      <Edges state={state} positions={lay.positions} />
-
-      {state.branchOrder.map((bid) => {
-        const branch = state.branches[bid];
-        if (!branch) return null;
-        const pos = lay.positions[branch.head];
-        if (!pos) return null;
-        return <Leaves key={`leaves-${bid}`} pos={pos} color={branch.color} />;
-      })}
-
-      <AnimatePresence>
-        {Object.values(state.commits).map((c) => {
-          const pos = lay.positions[c.id];
-          if (!pos) return null;
-          const branch = state.branches[c.branch];
-          const color = branch?.color ?? '#7a5e3a';
-          const isHead = heads.has(c.id);
-          return (
-            <motion.g
-              key={c.id}
-              initial={{ opacity: 0, scale: 0.4 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.5 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+            <g
+              key={`leaf-${t.branch}`}
+              transform={`translate(${p.x}, ${p.y})`}
+              opacity={fading([t.commit]) ? 0.22 : 1}
+              pointerEvents="none"
             >
-              <CommitDot
-                commit={c}
-                pos={pos}
-                color={color}
-                isHead={isHead}
-                draggable={interactive && isHead && !solved}
-                showMessage={interactive}
-                idScope={idScope}
-                isPicked={pickedBranchId === c.branch}
-                isFocused={focusedBranchId === c.branch}
-                onPick={onPick}
-              />
-            </motion.g>
-          );
-        })}
-      </AnimatePresence>
-
-      {/* HEAD 旗 */}
-      {state.branchOrder.map((bid) => {
-        const branch = state.branches[bid];
-        if (!branch) return null;
-        const pos = lay.positions[branch.head];
-        if (!pos) return null;
-        return (
-          <HeadFlag
-            key={`flag-${bid}`}
-            pos={pos}
-            color={branch.color}
-            branchName={branch.name}
-          />
-        );
-      })}
-
-      {/* drop targets（head に重ねる、draggable の transform に巻き込まれない固定 g）*/}
-      {interactive &&
-        state.branchOrder.map((bid) => {
-          const branch = state.branches[bid];
-          if (!branch) return null;
-          const pos = lay.positions[branch.head];
-          if (!pos) return null;
-          return (
-            <DropTarget
-              key={`drop-${bid}`}
-              branchId={bid}
-              pos={pos}
-              color={branch.color}
-              invalid={invalidDropBranchIds?.has(bid) ?? false}
-              enabled={!solved}
-            />
+              <Foliage tones={tonesFor(t.branch)} scale={m.scale} flip={flipped(t.branch)} />
+              {count > 0 && (
+                <g transform={`scale(${flipped(t.branch) ? -m.scale : m.scale}, ${m.scale})`}>
+                  {BLOSSOM_SPOTS.slice(0, count).map(([x, y, size], i) => (
+                    <g
+                      key={i}
+                      className={blooming ? 'bloom-in' : undefined}
+                      style={{
+                        transformOrigin: `${x}px ${y}px`,
+                        animationDelay: `${0.35 + i * 0.07}s`,
+                      }}
+                    >
+                      <Blossom x={x} y={y} size={size} />
+                    </g>
+                  ))}
+                </g>
+              )}
+            </g>
           );
         })}
 
-      {/* 足元の枝名。飾りの木では出さない: HEAD 旗に同じ名前が出ているうえ、
-          手前の札に隠れて読めないため */}
-      {!bare &&
-        state.branchOrder.map((bid, i) => {
-        const cx = lay.padX + i * COL_W + lay.offsetX;
+      {Object.values(state.commits).map((c) => {
+        const p = growth.nodes[c.id];
+        if (!p) return null;
         return (
-          <g key={`label-${bid}`}>
-            <rect
-              x={cx - 36}
-              y={lay.height - 26}
-              width={72}
-              height={18}
-              rx={9}
-              fill="#3a2417"
-              opacity={0.85}
+          <g
+            key={c.id}
+            data-commit={c.id}
+            transform={`translate(${p.x}, ${p.y})`}
+            opacity={ghost?.gone.has(c.id) ? 0.3 : 1}
+          >
+            <Knot
+              tones={tonesFor(c.branch)}
+              isMerge={c.parents.length > 1}
+              isHead={tips.some((t) => t.commit === c.id)}
+              scale={m.scale}
             />
-            <text
-              x={cx}
-              y={lay.height - 13}
-              textAnchor="middle"
-              fontSize={11}
-              fill={state.branches[bid]?.color ?? '#fff'}
-              fontFamily="'JetBrains Mono', ui-monospace, monospace"
-              fontWeight={500}
-            >
-              {state.branches[bid]?.name}
-            </text>
+            {showMessages && labels.labels[c.id] && (
+              <Message commit={c} label={labels.labels[c.id]!} m={m} />
+            )}
           </g>
         );
       })}
 
-      {recentMergeId && lay.positions[recentMergeId] && (
-        <BlossomBurst key={recentMergeId} at={lay.positions[recentMergeId]!} />
+      {tips.map((t) => {
+        const p = growth.heads[t.branch];
+        if (!p) return null;
+        const off = tagY(m, t.stack);
+        const isPicked = picked === t.branch || drag?.source === t.branch;
+        const isOver = drag?.over === t.branch;
+        const w = tagWidth(nameOf(t.branch));
+        return (
+          <g
+            key={`tag-${t.branch}`}
+            data-tip={t.branch}
+            transform={`translate(${p.x}, ${p.y + off})`}
+            opacity={fading([t.commit]) ? 0.35 : 1}
+          >
+            {/* キーボードの現在地。フォーカス自体は盤面の外のボタンにある */}
+            {focused === t.branch && (
+              <rect x={-w / 2 - 5} y={-15.5} width={w + 10} height={31} rx={6} className="ring-focus" />
+            )}
+            {(isPicked || isOver) && (
+              <rect
+                x={-w / 2 - 3}
+                y={-13.5}
+                width={w + 6}
+                height={27}
+                rx={5}
+                className={refused === t.branch ? 'ring-refused' : 'ring-picked'}
+              />
+            )}
+            <NameTag name={nameOf(t.branch)} tones={tonesFor(t.branch)} />
+          </g>
+        );
+      })}
+
+      {ghost && preview && (
+        <g className="ghost" pointerEvents="none">
+          {ghost.added.map((c) => {
+            const to = ghost.pos[c.id];
+            if (!to) return null;
+            return c.parents.map((pid) => {
+              const from = ghost.pos[pid];
+              return from ? (
+                <path
+                  key={`${pid}-${c.id}`}
+                  d={joinLine(from, to)}
+                  className="ghost-line"
+                  stroke={tonesFor(c.branch).mark}
+                />
+              ) : null;
+            });
+          })}
+          {ghost.added.map((c) => {
+            const p = ghost.pos[c.id];
+            if (!p) return null;
+            return (
+              <g key={c.id} transform={`translate(${p.x}, ${p.y})`}>
+                <circle r={9} className="ghost-node" stroke={tonesFor(c.branch).mark} />
+                {ghost.labels[c.id] && (
+                  <Message commit={c} label={ghost.labels[c.id]!} m={m} />
+                )}
+              </g>
+            );
+          })}
+          {/* 先端が動くだけの操作（reset）は、札の行き先を見せないと何も起きないように見える */}
+          {ghost.added.length === 0 &&
+            ghost.movedTips.map((t) => {
+              const p = ghost.pos[t.commit];
+              if (!p) return null;
+              const off = tagY(m, t.stack);
+              return (
+                <g key={t.branch} transform={`translate(${p.x}, ${p.y + off})`}>
+                  <NameTag name={nameOf(t.branch)} tones={tonesFor(t.branch)} />
+                </g>
+              );
+            })}
+        </g>
       )}
 
-      {/* 進捗に応じて咲かせる。花が付くのは枝の先からで、先端 → 内側の順に
-          増えていき、鉢に埋まった根元の節は満開のときにだけ咲く。
-          根元から咲かせると、序盤は鉢と重なった花が 1 輪だけ浮いてしまう。
-          木の形は変えないので viewBox の縦横比も動かない */}
-      {bloomCount > 0 &&
-        Object.values(state.commits)
-          .slice()
-          .sort((a, b) => {
-            const tipA = heads.has(a.id) ? 0 : 1;
-            const tipB = heads.has(b.id) ? 0 : 1;
-            if (tipA !== tipB) return tipA - tipB;
-            const ga = generations[a.id] ?? 0;
-            const gb = generations[b.id] ?? 0;
-            return ga !== gb ? gb - ga : a.id.localeCompare(b.id);
-          })
-          .slice(0, bloomCount)
-          .map((c) => {
-            const pos = lay.positions[c.id];
-            if (!pos) return null;
-            return <Bloom key={`bloom-${c.id}`} at={pos} small />;
-          })}
+      {interactive &&
+        tips.map((t) => {
+          const head = placed[t.commit];
+          if (!head) return null;
+          const zone = zoneOf(t, nameOf(t.branch), head, m);
+          return (
+            <g key={`zone-${t.branch}`} className="zone" data-zone={t.branch}>
+              {zone.body && (
+                <rect x={zone.body.x} y={zone.body.y} width={zone.body.w} height={zone.body.h} />
+              )}
+              <rect x={zone.tag.x} y={zone.tag.y} width={zone.tag.w} height={zone.tag.h} />
+            </g>
+          );
+        })}
 
-      {/* クリア時：最も進んだ commit 一つだけに花 */}
-      {bloomAll && (() => {
-        let maxGen = -1;
-        let tipId: string | null = null;
-        for (const c of Object.values(state.commits)) {
-          const g = generations[c.id] ?? 0;
-          if (g > maxGen) {
-            maxGen = g;
-            tipId = c.id;
-          }
-        }
-        if (!tipId) return null;
-        const pos = lay.positions[tipId];
-        if (!pos) return null;
-        return <Bloom at={pos} />;
-      })()}
+      {drag && (
+        <g transform={`translate(${drag.at.x}, ${drag.at.y})`} pointerEvents="none" data-dragging>
+          <Knot tones={tonesFor(drag.source)} isMerge={false} isHead scale={1.1} />
+          {/* 指で動かすときは、指に隠れない上側に名前を出す */}
+          <g transform={`translate(0, ${drag.touch ? -46 : 24})`}>
+            <NameTag name={nameOf(drag.source)} tones={tonesFor(drag.source)} />
+          </g>
+        </g>
+      )}
     </svg>
   );
 }
