@@ -376,7 +376,9 @@ button:disabled {
   stroke: var(--op-rebase);
   stroke-width: 2.5;
 }
-.ghost {
+/* 下見は線と節だけをうすくし、文は読める濃さを保つ */
+.ghost-line,
+.ghost-node {
   opacity: 0.72;
 }
 .ghost-line {
