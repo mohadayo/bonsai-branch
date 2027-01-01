@@ -206,6 +206,9 @@ button:disabled {
   gap: 10px;
   font-size: 13px;
   color: var(--ink-3);
+  /* 字体が届いた瞬間に行の高さが変わると盤面まで動くので、固定する */
+  height: 20px;
+  line-height: 20px;
 }
 .meta-cleared {
   font-size: 12px;

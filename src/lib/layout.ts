@@ -95,7 +95,9 @@ export function fitMetrics(
     padR = 76;
   }
   const height = Math.min(board.height, sample?.height ?? board.height);
-  const maxScale = height < 340 ? 1.05 : height < 520 ? 1.25 : 1.6;
+  // 高い盤面ほど大きくしてよい。お題が 1 行増えたくらいで木の大きさが変わらないよう、なだらかに上げる
+  const maxScale =
+    height < 340 ? 1.05 : 1.25 + 0.35 * clamp((height - 440) / 80, 0, 1);
 
   // 葉と鉢が大きいほど、節に残る広さは狭くなる。両方がちょうど釣り合う大きさを挟み込んで探す
   const spread = (scale: number): { colW: number; rowH: number; room: number } => {
