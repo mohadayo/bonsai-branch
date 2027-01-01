@@ -803,8 +803,9 @@ button:disabled {
   .guide-cmd {
     max-width: 100%;
     font-size: 12px;
+    letter-spacing: -0.04em;
     line-height: 1.35;
-    padding: 1px 8px;
+    padding: 1px 6px;
     white-space: normal;
     overflow-wrap: anywhere;
   }

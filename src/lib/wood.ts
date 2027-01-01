@@ -7,32 +7,41 @@ interface Point {
   readonly y: number;
 }
 
-/** 通る点をなめらかにつなぐ（Catmull-Rom） */
+/**
+ * 通る点をなめらかにつなぐ。向きは両隣から取り、強さは区間の長さに比例させる。
+ * 根元のように短い区間と長い区間が隣り合っても、曲線がねじれない
+ */
 function throughPoints(points: ReadonlyArray<Pos>, steps = 10): Point[] {
   if (points.length < 2) return [...points];
+  const last = points.length - 1;
+  const span = (i: number): number =>
+    Math.hypot(points[i + 1]!.x - points[i]!.x, points[i + 1]!.y - points[i]!.y) || 1;
+  const slope = (i: number): Point => {
+    const a = Math.max(0, i - 1);
+    const b = Math.min(last, i + 1);
+    let length = 0;
+    for (let k = a; k < b; k++) length += span(k);
+    return {
+      x: (points[b]!.x - points[a]!.x) / length,
+      y: (points[b]!.y - points[a]!.y) / length,
+    };
+  };
   const out: Point[] = [];
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[Math.max(0, i - 1)]!;
-    const p1 = points[i]!;
-    const p2 = points[i + 1]!;
-    const p3 = points[Math.min(points.length - 1, i + 2)]!;
-    for (let s = 0; s < steps; s++) {
-      const t = s / steps;
-      const t2 = t * t;
-      const t3 = t2 * t;
-      const at = (a: number, b: number, c: number, d: number): number =>
-        0.5 *
-        (2 * b +
-          (c - a) * t +
-          (2 * a - 5 * b + 4 * c - d) * t2 +
-          (3 * b - a - 3 * c + d) * t3);
-      out.push({
-        x: at(p0.x, p1.x, p2.x, p3.x),
-        y: at(p0.y, p1.y, p2.y, p3.y),
-      });
-    }
+  for (let i = 0; i < last; i++) {
+    const p = points[i]!;
+    const q = points[i + 1]!;
+    const third = span(i) / 3;
+    const m = slope(i);
+    const n = slope(i + 1);
+    const curve = cubic(
+      p,
+      { x: p.x + m.x * third, y: p.y + m.y * third },
+      { x: q.x - n.x * third, y: q.y - n.y * third },
+      q,
+      steps,
+    );
+    out.push(...(i === 0 ? curve : curve.slice(1)));
   }
-  out.push(points[points.length - 1]!);
   return out;
 }
 
