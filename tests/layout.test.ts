@@ -171,10 +171,14 @@ describe('文が葉・札・節に重ならない', () => {
     const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
     return w > 0 && h > 0 ? w * h : 0;
   };
-  for (const [name, size, sample] of [
-    ['PC', { width: 699, height: 420 }, { width: 431, height: 420 }],
-    ['大きい画面', { width: 810, height: 620 }, { width: 500, height: 620 }],
-    ['スマホ', { width: 362, height: 412 }, { width: 362, height: 412 }],
+  for (const [name, size, sample, slack] of [
+    ['PC', { width: 699, height: 420 }, { width: 431, height: 420 }, 0],
+    ['大きい画面', { width: 810, height: 620 }, { width: 500, height: 620 }, 0],
+    ['スマホ', { width: 362, height: 412 }, { width: 362, height: 412 }, 0],
+    // Safari は上下のバーで高さが縮む（390×844 の iPhone で 390×664 ほど）。
+    // ここまで低いと触れ合いは避けきれないので、読める範囲（2 割）まで許す
+    ['低いスマホ', { width: 362, height: 265 }, { width: 362, height: 265 }, 0.2],
+    ['小さいスマホ', { width: 332, height: 241 }, { width: 332, height: 241 }, 0.2],
   ] as const) {
     for (const stage of stages) {
       it(`${name} ${stage.id}`, () => {
@@ -194,26 +198,27 @@ describe('文が葉・札・節に重ならない', () => {
           };
           for (const [id, label] of Object.entries(labels)) {
             const text = st.commits[id]!.message;
+            const allow = label.box.w * label.box.h * slack;
             if (label.lines.some((l) => l.endsWith('…'))) bad.push(`${text}: 省略`);
             for (const t of tips) {
-              if (hit(label.box, tagRect(t)) > 12) bad.push(`${text} × 札 ${t.branch}`);
+              if (hit(label.box, tagRect(t)) > 12 + allow) bad.push(`${text} × 札 ${t.branch}`);
               if (t.owner) {
                 for (const r of crownRects(pos[t.commit]!, m.scale, flips.has(t.branch))) {
-                  if (hit(label.box, r) > 60) bad.push(`${text} × 葉 ${t.branch}`);
+                  if (hit(label.box, r) > 60 + allow) bad.push(`${text} × 葉 ${t.branch}`);
                 }
               }
             }
             for (const [other, p] of Object.entries(pos)) {
               const node = { x: p.x - 9, y: p.y - 9, w: 18, h: 18 };
-              if (hit(label.box, node) > 8) bad.push(`${text} × 節 ${other}`);
+              if (hit(label.box, node) > 8 + allow) bad.push(`${text} × 節 ${other}`);
             }
             for (const [other, l2] of Object.entries(labels)) {
-              if (other !== id && hit(label.box, l2.box) > 12) bad.push(`${text} × 文 ${other}`);
+              if (other !== id && hit(label.box, l2.box) > 12 + allow) bad.push(`${text} × 文 ${other}`);
             }
           }
           for (const a of tips) {
             for (const b of tips) {
-              if (a.branch < b.branch && hit(tagRect(a), tagRect(b)) > 0) {
+              if (a.branch < b.branch && hit(tagRect(a), tagRect(b)) > TAG_H * 20 * slack) {
                 bad.push(`札 ${a.branch} × 札 ${b.branch}`);
               }
             }

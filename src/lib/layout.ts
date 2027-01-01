@@ -293,6 +293,8 @@ export interface Label {
   readonly lines: ReadonlyArray<string>;
   /** 番号も書くか。場所がなければ文だけにする */
   readonly hash: boolean;
+  /** 節の高さからのずれ。混み合うときだけ上下に逃がす */
+  readonly dy: number;
   readonly box: Rect;
 }
 
@@ -330,23 +332,24 @@ export function placeLabels(
   obstacles: ReadonlyArray<Obstacle>,
 ): Record<string, Label> {
   const out: Record<string, Label> = {};
-  const placed: Rect[] = [];
   const lineH = lineHeight(m);
   const last = state.branchOrder.length - 1;
   const commits = Object.values(state.commits).sort(
     (a, b) => (positions[b.id]?.y ?? 0) - (positions[a.id]?.y ?? 0),
   );
-  for (const c of commits) {
+  // 1 周目は下から順に置き、2 周目以降は全部が置かれた状態で選び直す
+  for (const c of [...commits, ...commits, ...commits]) {
     const p = positions[c.id];
     if (!p || !c.message) continue;
     const col = state.branchOrder.indexOf(c.branch);
     const prefer = col === 0 && last > 0 ? 'left' : 'right';
+    const others = Object.entries(out).flatMap(([id, l]) => (id === c.id ? [] : [l.box]));
     let best: Label | null = null;
     let bestCost = Infinity;
     for (const side of ['left', 'right'] as const) {
       const room =
         side === 'left' ? p.x - m.textGap - 2 : m.width - p.x - m.textGap - 2;
-      for (const share of [1, 0.75, 0.56, 0.42]) {
+      for (const share of [1, 0.75, 0.56, 0.42, 0.3]) {
         const max = Math.min(room, 176 * share);
         if (max < m.textSize * 2) continue;
         const lines = wrapMessage(c.message, max, m.textSize);
@@ -356,36 +359,36 @@ export function placeLabels(
             hash ? HASH_SIZE * 0.6 * 6 : 0,
           );
           const h = (lines.length + (hash ? 1 : 0)) * lineH;
-          const box: Rect = {
-            x: side === 'left' ? p.x - m.textGap - w : p.x + m.textGap,
-            y: p.y - h / 2,
-            w,
-            h,
-          };
-          let cost =
-            (side === prefer ? 0 : 60) +
-            (lines.length - 1) * 14 +
-            (hash ? 0 : 42) +
-            (lines.some((l) => l.endsWith('…')) ? 400 : 0);
-          for (const o of obstacles) {
-            if (o.skip === c.id) continue;
-            if (o.own === c.id ? o.side === side : o.own === undefined) {
-              cost += overlap(box, o) * o.weight;
+          for (const dy of [0, -7, 7, -14, 14]) {
+            const box: Rect = {
+              x: side === 'left' ? p.x - m.textGap - w : p.x + m.textGap,
+              y: p.y + dy - h / 2,
+              w,
+              h,
+            };
+            let cost =
+              (side === prefer ? 0 : 60) +
+              (lines.length - 1) * 14 +
+              (hash ? 0 : 42) +
+              Math.abs(dy) * 7 +
+              (lines.some((l) => l.endsWith('…')) ? 400 : 0);
+            for (const o of obstacles) {
+              if (o.skip === c.id) continue;
+              if (o.own === c.id ? o.side === side : o.own === undefined) {
+                cost += overlap(box, o) * o.weight;
+              }
             }
-          }
-          for (const o of placed) cost += overlap(box, o) * 6;
-          if (box.x < 2 || box.x + box.w > m.width - 2) cost += 2000;
-          if (cost < bestCost) {
-            bestCost = cost;
-            best = { side, lines, hash, box };
+            for (const o of others) cost += overlap(box, o) * 6;
+            if (box.x < 2 || box.x + box.w > m.width - 2) cost += 2000;
+            if (cost < bestCost) {
+              bestCost = cost;
+              best = { side, lines, hash, dy, box };
+            }
           }
         }
       }
     }
-    if (best) {
-      out[c.id] = best;
-      placed.push(best.box);
-    }
+    if (best) out[c.id] = best;
   }
   return out;
 }

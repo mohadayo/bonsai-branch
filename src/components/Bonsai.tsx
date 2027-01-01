@@ -85,7 +85,7 @@ function Message({
   const left = label.side === 'left';
   return (
     <g
-      transform={`translate(${left ? -m.textGap : m.textGap}, 0)`}
+      transform={`translate(${left ? -m.textGap : m.textGap}, ${label.dy})`}
       textAnchor={left ? 'end' : 'start'}
       pointerEvents="none"
       className="msg"
