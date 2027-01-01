@@ -185,13 +185,6 @@ button:disabled {
   background: var(--moss-deep);
   color: #fff;
 }
-.btn.quiet {
-  background: none;
-  border-color: transparent;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
 /* ---------- play ---------- */
 .play {
   flex: 1;
