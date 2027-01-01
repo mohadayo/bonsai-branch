@@ -5,12 +5,21 @@ export function newCommitId(): string {
   return `c${++counter}`;
 }
 
+/**
+ * 表示用の 6 桁のコミット番号。
+ *
+ * 連番の id（c1001, c1002, …）から作るので、末尾 1 文字の違いが上位の桁まで届かないと
+ * 先頭 6 桁が同じになり、別々のコミットが同じ番号に見える。最後に混ぜる段を入れて散らす。
+ */
 export function hashOf(id: string): string {
-  let h = 5381;
+  let h = 0x811c9dc5;
   for (let i = 0; i < id.length; i++) {
-    h = ((h << 5) + h + id.charCodeAt(i)) >>> 0;
+    h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
   }
-  return h.toString(16).padStart(6, '0').slice(0, 6);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0).toString(16).padStart(8, '0').slice(0, 6);
 }
 
 /**
