@@ -45,7 +45,8 @@ export interface Pos {
 }
 
 /** 遊んでいるうちに枠より高く伸びたときの下限。読みにくくはなるが、画面の外へは出さない */
-const MIN_ROW_H = 16;
+const MIN_ROW_H = 14;
+const MIN_SCALE = 0.5;
 // 木の大きさ 1 のときの寸法
 /** 節から葉のてっぺんまで */
 const CROWN = 60;
@@ -96,22 +97,34 @@ export function fitMetrics(
   const height = Math.min(board.height, sample?.height ?? board.height);
   const maxScale = height < 340 ? 1.05 : height < 520 ? 1.25 : 1.6;
 
-  // 葉・札・鉢の大きさは間隔で決まり、間隔は残りの広さで決まる。数回まわすと落ち着く
-  let scale = maxScale;
-  let colW = 0;
-  let rowH = 0;
-  let room = 0;
-  for (let i = 0; i < 8; i++) {
-    room =
+  // 葉と鉢が大きいほど、節に残る広さは狭くなる。両方がちょうど釣り合う大きさを挟み込んで探す
+  const spread = (scale: number): { colW: number; rowH: number; room: number } => {
+    const room =
       height - (CROWN * scale + 34) - (ROOT_TO_SOIL + POT_DEPTH) * scale - FOOT;
-    colW = Math.min(152 * maxScale, (board.width - padL - padR) / gaps);
+    let colW = Math.min(152 * maxScale, (board.width - padL - padR) / gaps);
     if (sample) {
       const pad = POT_HALF_W * scale + 8;
       colW = Math.min(colW, (sample.width - pad * 2) / gaps);
     }
-    rowH = clamp(room / frame.rows, MIN_ROW_H, 68 * maxScale);
-    scale = clamp(Math.min(colW / 120, rowH / 56), 0.62, maxScale);
+    return { colW, rowH: clamp(room / frame.rows, MIN_ROW_H, 68 * maxScale), room };
+  };
+  const fits = (scale: number): boolean => {
+    const { colW, rowH } = spread(scale);
+    return colW >= 120 * scale && rowH >= 56 * scale;
+  };
+  let scale = maxScale;
+  if (!fits(scale)) {
+    let small = MIN_SCALE;
+    let large = maxScale;
+    for (let i = 0; i < 16; i++) {
+      const mid = (small + large) / 2;
+      if (fits(mid)) small = mid;
+      else large = mid;
+    }
+    scale = small;
   }
+  const { colW, room } = spread(scale);
+  let { rowH } = spread(scale);
   if (rows > frame.rows) rowH = Math.min(rowH, Math.max(MIN_ROW_H, room / rows));
 
   const contentW = padL + (frame.cols - 1) * colW + padR;

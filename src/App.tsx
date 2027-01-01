@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { HowTo } from './components/HowTo';
 import { Home } from './components/Home';
-import { Play } from './components/Play';
+import { Play, type Draft } from './components/Play';
 import { loadProgress, saveProgress } from './lib/storage';
 import { stages } from './stages';
 
@@ -14,6 +14,7 @@ export default function App(): ReactElement {
   const [view, setView] = useState<'home' | 'play'>('home');
   // 同じ問題を最初からやり直すときに、盤面を作り直すための番号
   const [round, setRound] = useState(0);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [howTo, setHowTo] = useState(false);
 
   const stage = stages[stageIndex]!;
@@ -157,6 +158,8 @@ export default function App(): ReactElement {
           number={stageIndex + 1}
           isLast={stageIndex === stages.length - 1}
           alreadyCleared={cleared.has(stage.id)}
+          draft={draft?.stageId === stage.id ? draft : null}
+          onDraft={setDraft}
           onCleared={() => setCleared((prev) => new Set(prev).add(stage.id))}
           onNext={() => openStage(stageIndex + 1)}
           onHome={() => setView('home')}

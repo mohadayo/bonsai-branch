@@ -19,6 +19,12 @@ interface Step {
   readonly commands: ReadonlyArray<string>;
 }
 
+/** 解いている途中の盤面。ホームへ行っても、戻れば続きから遊べるように親が預かる */
+export interface Draft extends Step {
+  readonly stageId: string;
+  readonly history: ReadonlyArray<Step>;
+}
+
 const NO_ORIGINS: Readonly<Record<string, string>> = {};
 
 export interface PlayProps {
@@ -27,6 +33,8 @@ export interface PlayProps {
   isLast: boolean;
   /** 前に解いたことがある */
   alreadyCleared: boolean;
+  draft: Draft | null;
+  onDraft: (draft: Draft | null) => void;
   onCleared: () => void;
   onNext: () => void;
   onHome: () => void;
@@ -47,18 +55,20 @@ export function Play({
   number,
   isLast,
   alreadyCleared,
+  draft,
+  onDraft,
   onCleared,
   onNext,
   onHome,
 }: PlayProps): ReactElement {
   const [now, setNow] = useState<Step & { origins: Readonly<Record<string, string>> }>({
-    state: stage.initial,
-    commands: [],
+    state: draft?.state ?? stage.initial,
+    commands: draft?.commands ?? [],
     origins: NO_ORIGINS,
   });
   const { state, commands } = now;
   // リセットも一手として積む。押し間違えても「一手戻す」で帰ってこられる
-  const [history, setHistory] = useState<ReadonlyArray<Step>>([]);
+  const [history, setHistory] = useState<ReadonlyArray<Step>>(draft?.history ?? []);
   const [mode, setMode] = useState<Mode | null>(null);
   // ドラッグせずに遊ぶときの「いま選んである枝」
   const [picked, setPicked] = useState<string | null>(null);
@@ -78,6 +88,15 @@ export function Play({
     if (isCleared) onCleared();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isCleared]);
+
+  useEffect(() => {
+    onDraft(
+      isCleared || history.length === 0
+        ? null
+        : { stageId: stage.id, state, commands, history },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, history, isCleared]);
 
   // 成り立たなかった理由は、読み終わるころに消す
   useEffect(() => {
@@ -238,6 +257,9 @@ export function Play({
     return { kind: 'plain', text: `${nameOf(source)} をどの枝に重ねますか` };
   }
   const message = guide();
+  const lesson = isLast
+    ? '20 鉢ぜんぶ、立派に育ちました。「どの操作を選ぶか」で迷う場面は、だいぶ減っているはずです。'
+    : stage.lesson;
 
   return (
     <div className={`play${isCleared ? ' is-cleared' : ''}`}>
@@ -342,7 +364,13 @@ export function Play({
         </button>
       </main>
 
-      <p className={`guide guide-${message.kind}`} aria-live="polite">
+      {/* 読み上げはここから。クリアの瞬間に現れた枠は読まれないことがあるので、ずっと置いておく */}
+      <p className="sr-only" role="status">
+        {isCleared
+          ? `${isLast ? '全問クリア' : '正解'}。${commands.join('、')}。${lesson}`
+          : `${message.text}${message.command ? `。${message.command}` : ''}`}
+      </p>
+      <p className={`guide guide-${message.kind}`} aria-hidden="true">
         {!isCleared && (
           <>
             <span className="guide-text">{message.text}</span>
@@ -352,7 +380,7 @@ export function Play({
       </p>
 
       {isCleared ? (
-        <section className="result" aria-live="polite">
+        <section className="result">
           <div className="result-head">
             <p className="result-mark">{isLast ? '全問クリア' : '正解'}</p>
             <ol className="result-cmds">
@@ -364,9 +392,7 @@ export function Play({
             </ol>
           </div>
           <p className="result-lesson">
-            {isLast
-              ? '20 鉢ぜんぶ、立派に育ちました。「どの操作を選ぶか」で迷う場面は、だいぶ減っているはずです。'
-              : stage.lesson}
+            {lesson}
           </p>
           <div className="result-next">
             <button type="button" className="btn" onClick={undo}>
@@ -376,6 +402,10 @@ export function Play({
               type="button"
               className="btn primary"
               onClick={isLast ? onHome : onNext}
+              // Enter で解いた指がまだ離れていないうちに、次の問へ進まないようにする
+              onKeyDown={(e) => {
+                if (e.repeat) e.preventDefault();
+              }}
               autoFocus
             >
               {isLast ? '棚を見る' : '次の問へ'}

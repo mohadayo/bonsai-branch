@@ -334,7 +334,6 @@ button:disabled {
 .zone rect {
   fill: transparent;
   cursor: grab;
-  touch-action: none;
 }
 .bonsai-dragging,
 .bonsai-dragging .zone rect {
@@ -985,15 +984,25 @@ button:disabled {
     padding-inline: 6px;
   }
   .result-lesson {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
+    flex: 1 0 auto;
     font-size: 13.5px;
     line-height: 1.6;
+  }
+  /* 解説が入りきらない画面では結果の中だけ動かし、ボタンは見えたままにする */
+  .result {
+    overflow-y: auto;
+    /* 枠の中で切れないように、フォーカスの縁取りの分だけ外へ広げる */
+    margin: 0 -5px -5px;
+    padding-inline: 5px;
+    padding-bottom: 5px;
+    height: calc(var(--guide-h) + var(--tools-h) + 5px);
   }
   .result-next {
     flex: none;
     flex-direction: row;
+    position: sticky;
+    bottom: 0;
+    background: var(--bg);
   }
   .result-next .primary {
     flex: 1;

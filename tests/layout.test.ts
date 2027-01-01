@@ -97,6 +97,39 @@ describe('layout — いまと見本は同じ大きさ', () => {
   });
 });
 
+describe('どんな大きさの画面でも、木が枠からはみ出さない', () => {
+  // 盤面の幅と高さ。見本が横に並ぶ PC と、同じ場所で入れ替わるスマホ・タブレット
+  const sizes: Array<[number, number, number]> = [];
+  for (let h = 180; h <= 900; h += 20) {
+    for (const w of [292, 332, 347, 362, 384, 400, 500, 620, 732]) sizes.push([w, h, w]);
+    for (const w of [460, 560, 640, 756, 810]) sizes.push([w, h, Math.round(w / 1.62)]);
+  }
+  for (const [i, stage] of stages.entries()) {
+    it(`${i + 1} 問目`, () => {
+      const frame = frameOf(stage.initial, stage.goal);
+      const out: string[] = [];
+      for (const [w, h, sw] of sizes) {
+        const board = { width: w, height: h };
+        const sample = { width: sw, height: h };
+        const m = fitMetrics(frame, board, sample);
+        for (const [where, at, state] of [
+          ['いま', m, stage.initial],
+          ['いま', m, stage.goal],
+          ['見本', centeredIn(m, frame, sample), stage.goal],
+        ] as const) {
+          const pos = placeCommits(state, at);
+          for (const tip of tipsOf(state)) {
+            const top = pos[tip.commit]!.y + tagY(at, tip.stack) - TAG_H / 2;
+            if (top < 0) out.push(`${where} ${w}x${h} 札 ${tip.branch} ${Math.round(top)}`);
+          }
+          if (at.baseX - POT_HALF_W * at.scale < 0) out.push(`${where} ${w}x${h} 鉢`);
+        }
+      }
+      expect(out.slice(0, 6)).toEqual([]);
+    });
+  }
+});
+
 describe('「いま」「見本」の見出しに札と葉がかからない', () => {
   const boards = [
     ['PC', { width: 756, height: 420 }, { width: 466, height: 420 }],

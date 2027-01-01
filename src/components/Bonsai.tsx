@@ -190,7 +190,34 @@ export function Bonsai({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, interactive]);
 
-  function pointAt(e: PointerEvent): Pos {
+  // 枝に触れた指だけ、画面のスクロールに取られないようにする。
+  // CSS の touch-action は SVG の中の図形に効かないブラウザがあるので、ここで止める
+  const branchAtRef = useRef(branchAt);
+  useEffect(() => {
+    branchAtRef.current = branchAt;
+  });
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || !interactive) return;
+    const onStart = (e: TouchEvent): void => {
+      const finger = e.changedTouches[0];
+      if (finger && e.cancelable && branchAtRef.current(pointAt(finger))) {
+        e.preventDefault();
+      }
+    };
+    const onMove = (e: TouchEvent): void => {
+      if (press.current && e.cancelable) e.preventDefault();
+    };
+    svg.addEventListener('touchstart', onStart, { passive: false });
+    svg.addEventListener('touchmove', onMove, { passive: false });
+    return () => {
+      svg.removeEventListener('touchstart', onStart);
+      svg.removeEventListener('touchmove', onMove);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interactive, m]);
+
+  function pointAt(e: { clientX: number; clientY: number }): Pos {
     const r = svgRef.current!.getBoundingClientRect();
     return {
       x: ((e.clientX - r.left) / r.width) * m.width,
@@ -206,12 +233,15 @@ export function Bonsai({
       for (const head of [placed[tip.commit], growth.heads[tip.branch]]) {
         if (!head) continue;
         const zone = zoneOf(tip, nameOf(tip.branch), head, m);
-        if (inside(zone.tag, p)) return tip.branch;
-        if (!zone.body) continue;
         const d = Math.hypot(p.x - head.x, p.y - head.y);
-        if ((inside(zone.body, p) || d <= HIT_R) && d < bestD) {
+        // 札は葉や節より優先する。隣の札と範囲が重なるときは、近いほうを取る
+        const onTag = inside(zone.tag, p);
+        const onBody = zone.body !== null && (inside(zone.body, p) || d <= HIT_R);
+        if (!onTag && !onBody) continue;
+        const rank = onTag ? Math.abs(p.x - head.x) - 1000 : d;
+        if (rank < bestD) {
           best = tip.branch;
-          bestD = d;
+          bestD = rank;
         }
       }
     }
